@@ -44,6 +44,15 @@ function readState() {
                 entry.accountType = 'Main';
                 changed = true;
             }
+
+            if (isPassedAndClosed(entry)) {
+                for (const field of ['ctoDueAt', 'nextCtoPingAt']) {
+                    if (Object.prototype.hasOwnProperty.call(entry, field)) {
+                        delete entry[field];
+                        changed = true;
+                    }
+                }
+            }
         }
 
         if (changed) {
@@ -93,7 +102,7 @@ function parseInviteLog(message) {
 }
 
 function buildInvitePost(invite) {
-    return [
+    const lines = [
         `Date of Invite: ${invite.date}`,
         `Invited By: ${invite.invitedBy}`,
         `PR: ${invite.pr || 'TBA'}`,
@@ -101,7 +110,26 @@ function buildInvitePost(invite) {
         `If alt, main: ${invite.mainUcp || (invite.accountType === 'Main' ? invite.ucp || '' : '')}`,
         `Trainings: ${invite.trainings || 'None'}`,
         `CTO Exam: ${invite.ctoExam || 'TBD'}`
-    ].join('\n');
+    ];
+
+    if (invite.ctoDueAt) {
+        const dueDate = new Date(invite.ctoDueAt);
+        if (!Number.isNaN(dueDate.getTime())) {
+            lines.push(`CTO Due: ${dueDate.getTime() <= Date.now() ? 'True' : 'False'}`);
+        }
+    }
+
+    if (invite.nextCtoPingAt) {
+        const nextPing = new Date(invite.nextCtoPingAt);
+        if (!Number.isNaN(nextPing.getTime())) {
+            const nextUnix = Math.floor(nextPing.getTime() / 1000);
+            lines.push(`Next CTO Notification: <t:${nextUnix}:F> (<t:${nextUnix}:R>)`);
+        }
+    } else if (invite.ctoDueAt) {
+        lines.push('Next CTO Notification: When due and the cadet is online');
+    }
+
+    return lines.join('\n');
 }
 
 function isPassedAndClosed(entry) {
@@ -109,6 +137,37 @@ function isPassedAndClosed(entry) {
         || /^passed(?:\s|$)/i.test(entry.ctoExam || '');
     const closed = entry.closed === true || entry.isclosed === true || entry.isClosed === true;
     return passed && closed;
+}
+
+function isCadetClosed(entry) {
+    if (!entry) return true;
+    return entry.closed === true
+        || entry.isclosed === true
+        || entry.isClosed === true
+        || typeof entry.status === 'string' && entry.status.trim() !== '';
+}
+
+function findCadetEntry(state, name) {
+    const normalizedName = name.trim().toLowerCase();
+    const matches = Object.values(state?.processed || {})
+        .filter(entry => typeof entry.name === 'string' && entry.name.toLowerCase() === normalizedName)
+        .filter(entry => entry.threadId)
+        .sort((left, right) => String(right.messageId || 0).localeCompare(
+            String(left.messageId || 0),
+            undefined,
+            { numeric: true }
+        ));
+
+    return matches.find(entry => !isCadetClosed(entry))
+        || matches[0]
+        || null;
+}
+
+async function ensureThreadActive(thread) {
+    if (thread?.isArchived) {
+        await thread.setArchived(false);
+    }
+    return thread;
 }
 
 async function postInvite(client, guildId, invite) {
@@ -210,6 +269,9 @@ async function refreshInviteLogs(interaction) {
 
 module.exports = {
     buildInvitePost,
+    ensureThreadActive,
+    findCadetEntry,
+    isCadetClosed,
     isPassedAndClosed,
     parseInviteLog,
     postInvite,

@@ -2,6 +2,9 @@ const { SlashCommandBuilder } = require('discord.js');
 const { getCommandRoles } = require('../utils/guildConfig');
 const {
     buildInvitePost,
+    ensureThreadActive,
+    findCadetEntry,
+    isCadetClosed,
     isPassedAndClosed,
     readState,
     writeState
@@ -10,6 +13,7 @@ const {
     getInstructor,
     getInstructorChoices
 } = require('../utils/performanceLogs');
+const { scheduleCtoCheck } = require('../utils/ctoMonitor');
 
 function buildTrainingNotice(toName, customTrainings = '') {
     const now = new Date();
@@ -96,23 +100,25 @@ module.exports = {
         }
 
         const state = readState();
-        const entry = Object.values(state.processed).find(
-            item => typeof item.name === 'string' && item.name.toLowerCase() === cadetName
-        );
+        const entry = findCadetEntry(state, cadetName);
 
-        if (!entry || !entry.threadId) {
+        if (!entry || !entry.threadId || isCadetClosed(entry)) {
             return interaction.editReply(`Could not find a valid forum thread for cadet: **${cadetName}**.`);
         }
 
         try {
             const thread = await interaction.client.channels.fetch(entry.threadId);
+            await ensureThreadActive(thread);
             const notice = buildTrainingNotice(toName, customTrainings);
             await thread.send({ content: notice });
             entry.trainings = 'Done';
+            entry.guildId = interaction.guildId;
+            entry.ctoDueAt = new Date(Date.now() + (2 * 60 * 1000)).toISOString();
             const starterMessage = await thread.fetchStarterMessage();
             await starterMessage.edit({ content: buildInvitePost(entry) });
             writeState(state);
-            return interaction.editReply(`Successfully posted training log for **${entry.name}**.`);
+            scheduleCtoCheck(interaction.client, entry);
+            return interaction.editReply(`Successfully posted training log for **${entry.name}**. CTO is due <t:${Math.floor(new Date(entry.ctoDueAt).getTime() / 1000)}:F>.`);
         } catch (err) {
             console.error(err);
             return interaction.editReply(`Failed to post training notice: ${err.message}`);
@@ -134,7 +140,7 @@ module.exports = {
         const seenNames = new Set();
         const choices = Object.values(readState().processed)
             .filter(entry => entry.threadId && entry.name)
-            .filter(entry => !isPassedAndClosed(entry))
+            .filter(entry => !isCadetClosed(entry))
             .filter(entry => entry.name.toLowerCase().includes(focusedValue))
             .filter(entry => {
                 const normalizedName = entry.name.toLowerCase();

@@ -4,13 +4,13 @@
     "Ganza_Marino",
     "Luigi_Narcotti",
     "Nicholas_Roselli",
-    "Niko_Gotti"
+    "Lorenzo_Whittaker"
   ],
   "events": [
     {
       "id": "invite:1549692435527901185",
       "type": "invite",
-      "instructor": "Niko_Gotti",
+      "instructor": "Lorenzo_Whittaker",
       "cadet": "Shiro_Takeda",
       "date": "15.09.2026",
       "recordedAt": "2026-09-23T17:41:04.121Z"
@@ -18,7 +18,7 @@
     {
       "id": "invite:1552380455578378281",
       "type": "invite",
-      "instructor": "Niko_Gotti",
+      "instructor": "Lorenzo_Whittaker",
       "cadet": "Test_Krasniqi",
       "date": "23.09.2026",
       "recordedAt": "2026-09-23T18:18:18.508Z"
@@ -26,7 +26,7 @@
     {
       "id": "invite:1552379444109250605",
       "type": "invite",
-      "instructor": "Niko_Gotti",
+      "instructor": "Lorenzo_Whittaker",
       "cadet": "Test_Krasniqi",
       "date": "23.09.2026",
       "recordedAt": "2026-09-23T18:18:18.872Z"
@@ -34,7 +34,7 @@
     {
       "id": "invite:1552376284250775624",
       "type": "invite",
-      "instructor": "Niko_Gotti",
+      "instructor": "Lorenzo_Whittaker",
       "cadet": "Test_Krasniqi",
       "date": "23.09.2026",
       "recordedAt": "2026-09-23T18:18:19.474Z"
@@ -42,7 +42,7 @@
     {
       "id": "invite:1552376143749980171",
       "type": "invite",
-      "instructor": "Niko_Gotti",
+      "instructor": "Lorenzo_Whittaker",
       "cadet": "Veljko_Krasniqi",
       "date": "23.09.2026",
       "recordedAt": "2026-09-23T18:18:19.830Z"
@@ -50,7 +50,7 @@
     {
       "id": "cto:1552376143749980171:1790187634638",
       "type": "cto",
-      "instructor": "Niko_Gotti",
+      "instructor": "Lorenzo_Whittaker",
       "cadet": "Veljko_Krasniqi",
       "result": "Passed",
       "date": "2026-09-23",
@@ -59,7 +59,7 @@
     {
       "id": "cto:1552380455578378281:1790187758286",
       "type": "cto",
-      "instructor": "Niko_Gotti",
+      "instructor": "Lorenzo_Whittaker",
       "cadet": "Test_Krasniqi",
       "result": "Passed",
       "date": "2026-09-23",
@@ -68,7 +68,7 @@
     {
       "id": "invite:1551278727789281401",
       "type": "invite",
-      "instructor": "Niko_Gotti",
+      "instructor": "Lorenzo_Whittaker",
       "cadet": "Zoran_Urra",
       "date": "20.09.2026",
       "recordedAt": "2026-09-23T18:31:39.136Z"
@@ -76,7 +76,7 @@
     {
       "id": "invite:1551579257648586794",
       "type": "invite",
-      "instructor": "Niko_Gotti",
+      "instructor": "Lorenzo_Whittaker",
       "cadet": "Abdelkader_Colucci",
       "date": "21.09.2026",
       "recordedAt": "2026-09-23T18:31:39.138Z"
@@ -84,7 +84,7 @@
     {
       "id": "invite:1551881241450778665",
       "type": "invite",
-      "instructor": "Niko_Gotti",
+      "instructor": "Lorenzo_Whittaker",
       "cadet": "Fabio_Maxwin",
       "date": "22.09.2026",
       "recordedAt": "2026-09-23T18:31:39.138Z"
@@ -92,7 +92,7 @@
     {
       "id": "invite:1552273827755720760",
       "type": "invite",
-      "instructor": "Niko_Gotti",
+      "instructor": "Lorenzo_Whittaker",
       "cadet": "Masterio_Maldonado",
       "date": "23.09.2026",
       "recordedAt": "2026-09-23T18:31:39.138Z"
@@ -100,7 +100,7 @@
     {
       "id": "invite:1552273832113340417",
       "type": "invite",
-      "instructor": "Niko_Gotti",
+      "instructor": "Lorenzo_Whittaker",
       "cadet": "Veljko_Krasniqi",
       "date": "23.09.2026",
       "recordedAt": "2026-09-23T18:31:39.138Z"
@@ -172,11 +172,124 @@
     {
       "id": "cto:1555300545022005390:1790883022696",
       "type": "cto",
-      "instructor": "Niko_Gotti",
+      "instructor": "Lorenzo_Whittaker",
       "cadet": "Vincenzo_Pearce",
       "result": "Passed",
       "date": "2026-10-01",
       "recordedAt": "2026-10-01T19:30:22.698Z"
+    },
+    {
+      "id": "invite:1566060106595049653",
+      "type": "invite",
+      "instructor": "Nicholas_Roselli",
+      "cadet": "Niko_Gotti",
+      "date": "01.10.2026",
+      "recordedAt": "2026-10-31T12:03:50.997Z"
+    },
+    {
+      "id": "invite:1566067863683342377",
+      "type": "invite",
+      "instructor": "Nicholas_Roselli",
+      "cadet": "Zed_Wolf",
+      "date": "01.10.2026",
+      "recordedAt": "2026-10-31T12:34:40.633Z"
+    },
+    {
+      "id": "cto:1566060106595049653:1793450277806",
+      "type": "cto",
+      "instructor": "Anthony_Serrano",
+      "cadet": "Niko_Gotti",
+      "result": "Passed",
+      "date": "2026-10-31",
+      "recordedAt": "2026-10-31T12:37:57.809Z"
+    },
+    {
+      "id": "invite:1566068734970560634",
+      "type": "invite",
+      "instructor": "Nicholas_Roselli",
+      "cadet": "Niko_Gotti",
+      "date": "01.10.2026",
+      "recordedAt": "2026-10-31T12:38:08.236Z"
+    },
+    {
+      "id": "cto:1566067863683342377:1793450850225",
+      "type": "cto",
+      "instructor": "Ganza_Marino",
+      "cadet": "Zed_Wolf",
+      "result": "Passed",
+      "date": "2026-10-31",
+      "recordedAt": "2026-10-31T12:47:30.228Z"
+    },
+    {
+      "id": "invite:1566073815165964439",
+      "type": "invite",
+      "instructor": "Nicholas_Roselli",
+      "cadet": "Niko_Gotti",
+      "date": "01.10.2026",
+      "recordedAt": "2026-10-31T12:58:19.339Z"
+    },
+    {
+      "id": "cto:1566073815165964439:1793452729862",
+      "type": "cto",
+      "instructor": "Luigi_Narcotti",
+      "cadet": "Niko_Gotti",
+      "result": "Passed",
+      "date": "2026-10-31",
+      "recordedAt": "2026-10-31T13:18:49.864Z"
+    },
+    {
+      "id": "invite:1568055478049579139",
+      "type": "invite",
+      "instructor": "Lorenzo_Whittaker",
+      "cadet": "Niko_Gotti",
+      "date": "01.10.2026",
+      "recordedAt": "2026-11-06T00:12:42.978Z"
+    },
+    {
+      "id": "invite:1568059901438337166",
+      "type": "invite",
+      "instructor": "Lorenzo_Whittaker",
+      "cadet": "Niko_Gotti",
+      "date": "01.10.2026",
+      "recordedAt": "2026-11-06T00:30:16.865Z"
+    },
+    {
+      "id": "cto:1568059901438337166:1793925032880",
+      "type": "cto",
+      "instructor": "Lorenzo_Whittaker",
+      "cadet": "Niko_Gotti",
+      "result": "Passed",
+      "date": "2026-11-06",
+      "recordedAt": "2026-11-06T00:30:32.882Z"
+    },
+    {
+      "id": "invite:1568060926102601922",
+      "type": "invite",
+      "instructor": "Lorenzo_Whittaker",
+      "cadet": "Dibran_Hoxha",
+      "date": "03.11.2026",
+      "recordedAt": "2026-11-06T00:36:22.741Z"
+    },
+    {
+      "id": "cto:1568060926102601922:1793925668006",
+      "type": "cto",
+      "instructor": "Lorenzo_Whittaker",
+      "cadet": "Dibran_Hoxha",
+      "result": "Passed",
+      "date": "2026-11-06",
+      "recordedAt": "2026-11-06T00:41:08.010Z"
+    },
+    {
+      "id": "invite:1568065557406683217",
+      "type": "invite",
+      "instructor": "Lorenzo_Whittaker",
+      "cadet": "Dibran_Hoxha",
+      "date": "03.11.2026",
+      "recordedAt": "2026-11-06T00:52:45.224Z"
     }
-  ]
+  ],
+  "aliases": {
+    "testing_alias": "Lorenzo_Whittaker",
+    "lorenzo_whittaker": "Lorenzo_Whittaker"
+  }
 }

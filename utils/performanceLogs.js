@@ -6,11 +6,15 @@ const inviteStatePath = path.join(__dirname, '..', 'invite_logs.json');
 
 function normalizePerformanceState(state) {
     const source = state && typeof state === 'object' && !Array.isArray(state) ? state : {};
+    const aliases = source.aliases && typeof source.aliases === 'object' && !Array.isArray(source.aliases)
+        ? source.aliases
+        : {};
 
     return {
         ...source,
         instructors: Array.isArray(source.instructors) ? source.instructors : [],
-        events: Array.isArray(source.events) ? source.events : []
+        events: Array.isArray(source.events) ? source.events : [],
+        aliases
     };
 }
 
@@ -39,7 +43,20 @@ function normalizeName(name) {
 
 function getInstructor(name, state = readPerformanceState()) {
     const normalizedName = normalizeName(name);
-    return state.instructors.find(instructor => normalizeName(instructor) === normalizedName) || null;
+    const canonicalName = state.aliases?.[normalizedName];
+    const instructorName = canonicalName || name.trim();
+    return state.instructors.find(
+        instructor => normalizeName(instructor) === normalizeName(instructorName)
+    ) || null;
+}
+
+function resolveInstructorName(name, state = readPerformanceState()) {
+    const normalizedName = normalizeName(name);
+    const canonicalName = state.aliases?.[normalizedName] || name.trim();
+    const instructor = state.instructors.find(
+        item => normalizeName(item) === normalizeName(canonicalName)
+    );
+    return instructor || null;
 }
 
 function addInstructor(name) {
@@ -62,6 +79,44 @@ function addInstructor(name) {
     return { added: true, state };
 }
 
+function updateInstructor(oldName, newName) {
+    const state = readPerformanceState();
+    const normalizedOldName = normalizeName(oldName);
+    const instructorName = typeof newName === 'string' ? newName.trim() : '';
+    const normalizedNewName = normalizeName(instructorName);
+    const index = state.instructors.findIndex(instructor => normalizeName(instructor) === normalizedOldName);
+
+    if (index === -1 || !instructorName) {
+        return { updated: false, state };
+    }
+
+    const duplicateIndex = state.instructors.findIndex(
+        instructor => normalizeName(instructor) === normalizedNewName
+    );
+    if (duplicateIndex !== -1 && duplicateIndex !== index) {
+        return { updated: false, duplicate: true, state };
+    }
+
+    state.instructors[index] = instructorName;
+    const aliasesToRename = new Set([normalizedOldName, normalizedNewName]);
+    for (const [alias, canonicalName] of Object.entries(state.aliases)) {
+        if (normalizeName(canonicalName) === normalizedOldName) {
+            aliasesToRename.add(alias);
+            state.aliases[alias] = instructorName;
+        }
+    }
+    state.aliases[normalizedOldName] = instructorName;
+    state.aliases[normalizedNewName] = instructorName;
+    state.events.forEach(event => {
+        if (aliasesToRename.has(normalizeName(event.instructor))) {
+            event.instructor = instructorName;
+        }
+    });
+    writePerformanceState(state);
+    const imported = syncInviteRecordsFromDatabase(state);
+    return { updated: true, state: imported.state };
+}
+
 function removeInstructor(name) {
     const state = readPerformanceState();
     const normalizedName = normalizeName(name);
@@ -72,6 +127,11 @@ function removeInstructor(name) {
     }
 
     state.instructors.splice(index, 1);
+    for (const [alias, canonicalName] of Object.entries(state.aliases)) {
+        if (normalizeName(canonicalName) === normalizedName) {
+            delete state.aliases[alias];
+        }
+    }
     const remainingInstructors = new Set(state.instructors.map(instructor => normalizeName(instructor)));
     state.events = state.events.filter(
         event => remainingInstructors.has(normalizeName(event.instructor))
@@ -82,12 +142,14 @@ function removeInstructor(name) {
 
 function recordEvent(event) {
     const state = readPerformanceState();
-    if (!getInstructor(event.instructor, state)) {
+    const instructor = resolveInstructorName(event.instructor, state);
+    if (!instructor) {
         return;
     }
 
     state.events.push({
         ...event,
+        instructor,
         recordedAt: new Date().toISOString()
     });
     writePerformanceState(state);
@@ -99,7 +161,8 @@ function recordInvite(entry) {
     }
 
     const state = readPerformanceState();
-    if (!getInstructor(entry.invitedBy, state)) {
+    const instructor = resolveInstructorName(entry.invitedBy, state);
+    if (!instructor) {
         return;
     }
 
@@ -111,7 +174,7 @@ function recordInvite(entry) {
     recordEvent({
         id: eventId,
         type: 'invite',
-        instructor: entry.invitedBy.trim(),
+        instructor,
         cadet: entry.name,
         date: entry.date
     });
@@ -123,14 +186,15 @@ function recordCto(entry, instructor, result) {
     }
 
     const state = readPerformanceState();
-    if (!getInstructor(instructor, state)) {
+    const resolvedInstructor = resolveInstructorName(instructor, state);
+    if (!resolvedInstructor) {
         return;
     }
 
     recordEvent({
         id: `cto:${entry.messageId}:${Date.now()}`,
         type: 'cto',
-        instructor: instructor.trim(),
+        instructor: resolvedInstructor,
         cadet: entry.name,
         result,
         date: new Date().toISOString().slice(0, 10)
@@ -143,7 +207,11 @@ function syncInviteRecords(entries) {
     let changed = false;
 
     for (const entry of entries) {
-        if (!entry?.messageId || !entry?.invitedBy || !entry?.name || !getInstructor(entry.invitedBy, state)) {
+        if (!entry?.messageId || !entry?.invitedBy || !entry?.name) {
+            continue;
+        }
+        const instructor = resolveInstructorName(entry.invitedBy, state);
+        if (!instructor) {
             continue;
         }
 
@@ -155,7 +223,7 @@ function syncInviteRecords(entries) {
         state.events.push({
             id: eventId,
             type: 'invite',
-            instructor: entry.invitedBy.trim(),
+            instructor,
             cadet: entry.name,
             date: entry.date,
             recordedAt: new Date().toISOString()
@@ -198,6 +266,7 @@ function getInstructorChoices(value = '') {
 
 module.exports = {
     addInstructor,
+    updateInstructor,
     getInstructor,
     getInstructorChoices,
     normalizePerformanceState,

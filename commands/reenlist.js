@@ -3,7 +3,7 @@ const path = require('path');
 const { SlashCommandBuilder } = require('discord.js');
 
 const { getCommandRoles } = require('../utils/guildConfig');
-const { isPassedAndClosed } = require('../utils/cadetRecords');
+const { ensureThreadActive, findCadetEntry, isCadetClosed, isPassedAndClosed } = require('../utils/cadetRecords');
 
 const statePath = path.join(__dirname, '..', 'invite_logs.json');
 
@@ -83,9 +83,7 @@ module.exports = {
         const targetName = interaction.options.getString('cadet_name').trim().toLowerCase();
         const reenlistmentRank = interaction.options.getString('reenlistment_rank').trim();
         const state = readState();
-        const entry = Object.values(state.processed).find(
-            item => typeof item.name === 'string' && item.name.toLowerCase() === targetName
-        );
+        const entry = findCadetEntry(state, targetName);
 
         if (!entry || !entry.threadId) {
             return interaction.editReply(`Could not find a valid forum thread for cadet: **${targetName}**.`);
@@ -93,12 +91,14 @@ module.exports = {
 
         try {
             const thread = await interaction.client.channels.fetch(entry.threadId);
+            await ensureThreadActive(thread);
             await thread.setName(`REENLISTMENT | ${entry.name}`.slice(0, 100));
             await thread.send({
                 content: buildReenlistNotice(reenlistmentRank)
             });
             await thread.setArchived(true);
-            state.processed[entry.messageId] = { messageId: entry.messageId };
+            entry.closed = true;
+            entry.status = 'Reenlisted';
             writeState(state);
             return interaction.editReply(`Successfully posted a reenlistment notice for **${entry.name}**.`);
         } catch (error) {
@@ -117,7 +117,7 @@ module.exports = {
         const seenNames = new Set();
         const choices = Object.values(readState().processed)
             .filter(entry => entry.threadId && entry.name)
-            .filter(entry => !isPassedAndClosed(entry))
+            .filter(entry => !isCadetClosed(entry))
             .filter(entry => entry.name.toLowerCase().includes(focusedValue))
             .filter(entry => {
                 const normalizedName = entry.name.toLowerCase();

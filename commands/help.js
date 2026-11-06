@@ -18,19 +18,21 @@ module.exports = {
                     ].join('\n')
                 },
                 {
-                    name: 'Training Officeer Commands',
+                    name: 'Training Officer Commands',
                     value: [
-                        '`/cadets edit` - Update a trainee record with PR, MAIN/ALT.',
+                        '`/cadets edit` - Update a cadet record, name, PR, MAIN/ALT, or UCP.',
                         '`/fire` - Post a disciplinary firing note in a cadet thread.',
+                        '`/resign` - Post a resignation notice and close the cadet thread.',
                         '`/reenlist` - Post a reenlistment note in a cadet thread.'
                     ].join('\n')
                 },
                 {
                     name: 'SAPA Command Role Commands',
                     value: [
-                        '`/instructor add/remove` - Manage the instructor roster used by officer autocomplete.',
+                        '`/instructor add/remove/alias` - Manage instructor names and aliases used for performance tracking.',
                         '`/performance` - View invite and CTO pass totals by instructor.',
                         '`/blacklist add/remove/search` - Manage the blacklist and view logs for blacklisted users.',
+                        '`/update` - Normalize bot JSON files, re-sync invite records, and verify setrank requests.',
                         '`/refreshlogs` - Manually import recent invite logs into the cadet forum. Please don\'t use this command unless you are sure there are OLD logs to import.'
 
                     ].join('\n')
@@ -42,7 +44,7 @@ module.exports = {
                 {
                     name: 'Need Access?',
                     value: [
-                        'The **Training Officer** or **Command** role can use `/cadets`, `/cto`, `/fire`, `/reenlist`, `/training`, `/performance`, and `/blacklist`.',
+                        'The **Training Officer** or **Command** role can use `/cadets`, `/cto`, `/fire`, `/resign`, `/reenlist`, `/training`, `/performance`, and `/blacklist`.',
                         'The **Command** role is required for `/refreshlogs`, `/update`, and `/instructor`.',
                         'If you need access to either role, please contact a bot administrator.'
                     ].join('\n')

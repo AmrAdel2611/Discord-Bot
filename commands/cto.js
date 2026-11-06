@@ -4,6 +4,9 @@ require('dotenv').config();
 const { getCommandRoles, getGuildChannel } = require('../utils/guildConfig');
 const {
     buildInvitePost,
+    ensureThreadActive,
+    findCadetEntry,
+    isCadetClosed,
     isPassedAndClosed,
     readState,
     writeState
@@ -13,6 +16,7 @@ const {
     getInstructorChoices,
     recordCto
 } = require('../utils/performanceLogs');
+const { cancelCtoCheck } = require('../utils/ctoMonitor');
 
 const setRankChannelId = process.env.SET_RANK_CHANNEL_ID;
 
@@ -92,9 +96,13 @@ function buildCtoNotice(toName, badge, result) {
 }
 
 async function closePassedCtoThread(thread) {
-    const passedTitle = thread.name.startsWith('{PASSED}')
-        ? thread.name
-        : `{PASSED} ${thread.name}`.slice(0, 100);
+    const cadetName = thread.name
+        .replace(/^PASSED\s*\|\s*/i, '')
+        .replace(/^\{PASSED\}\s*/i, '')
+        .replace(/^PASSED\s+/i, '')
+        .replace(/^CADET\s*\|\s*/i, '')
+        .trim();
+    const passedTitle = `PASSED | ${cadetName}`.slice(0, 100);
 
     await thread.setName(passedTitle);
     await thread.setArchived(true);
@@ -164,16 +172,15 @@ module.exports = {
 
         await interaction.deferReply({ ephemeral: true });
         const state = readState();
-        const entry = Object.values(state.processed).find(
-            item => typeof item.name === 'string' && item.name.toLowerCase() === cadetName
-        );
+        const entry = findCadetEntry(state, cadetName);
 
-        if (!entry || !entry.threadId) {
+        if (!entry || !entry.threadId || isCadetClosed(entry)) {
             return interaction.editReply(`Could not find a valid forum thread for cadet: **${cadetName}**.`);
         }
 
         try {
             const thread = await interaction.client.channels.fetch(entry.threadId);
+            await ensureThreadActive(thread);
             const notice = buildCtoNotice(toName, badge, result);
             await thread.send({ content: notice });
 
@@ -186,7 +193,15 @@ module.exports = {
                 entry.closed = true;
             }
 
-            const starterMessage = await thread.messages.fetch(thread.id);
+            if (result === 'Passed') {
+                cancelCtoCheck(entry);
+                entry.isSO = true;
+                for (const field of ['ctoDueAt', 'nextCtoPingAt']) {
+                    delete entry[field];
+                }
+            }
+
+            const starterMessage = await thread.fetchStarterMessage();
             await starterMessage.edit({ content: buildInvitePost(entry) });
             writeState(state);
 
@@ -199,8 +214,6 @@ module.exports = {
                     badge,
                     entry.accountType
                 );
-                entry.isSO = true;
-                writeState(state);
                 await closePassedCtoThread(thread);
 
                 return interaction.editReply(
@@ -229,7 +242,7 @@ module.exports = {
         const seenNames = new Set();
         const choices = Object.values(readState().processed)
             .filter(entry => entry.threadId && entry.name)
-            .filter(entry => !isPassedAndClosed(entry))
+            .filter(entry => !isCadetClosed(entry))
             .filter(entry => entry.name.toLowerCase().includes(focusedValue))
             .filter(entry => {
                 const normalizedName = entry.name.toLowerCase();

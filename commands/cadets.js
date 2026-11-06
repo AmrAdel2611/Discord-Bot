@@ -6,6 +6,9 @@ const setRankChannelId = process.env.SET_RANK_CHANNEL_ID;
 
 const {
     buildInvitePost,
+    ensureThreadActive,
+    findCadetEntry,
+    isCadetClosed,
     isPassedAndClosed,
     readState,
     writeState
@@ -56,6 +59,10 @@ module.exports = {
                 .setAutocomplete(true)
                 .setRequired(true))
             .addStringOption(opt => opt
+                .setName('change_name')
+                .setDescription('Exact NEW in-game cadet name')
+                .setRequired(false))
+            .addStringOption(opt => opt
                 .setName('rank')
                 .setDescription('Your rank (e.g., PO III)')
                 .setRequired(false))
@@ -103,23 +110,44 @@ module.exports = {
             const accountType = interaction.options.getString('account_type');
             const pr = interaction.options.getString('pr')?.trim();
             const ucp = interaction.options.getString('ucp')?.trim();
+            const newName = interaction.options.getString('change_name')?.trim();
 
-            if (!accountType && !pr && !ucp) {
-                return interaction.editReply('You must provide at least one field to update (`pr`, `account_type`, or `ucp`).');
+            if (!accountType && !pr && !ucp && !newName) {
+                return interaction.editReply('You must provide at least one field to update (`pr`, `account_type`, `ucp`, or `changeName`).');
             }
 
-            const entry = Object.values(state.processed).find(
-                item => typeof item.name === 'string' && item.name.toLowerCase() === targetName
-            );
+            const entry = findCadetEntry(state, targetName);
 
             if (!entry || !entry.threadId) {
                 return interaction.editReply(`Could not find a forum post for cadet: **${targetName}**.`);
             }
 
+            if (newName) {
+                const duplicateEntry = Object.values(state.processed).find(
+                    item => item?.threadId
+                        && item.messageId !== entry.messageId
+                        && typeof item.name === 'string'
+                        && item.name.toLowerCase() === newName.toLowerCase()
+                        && !isCadetClosed(item)
+                );
+                if (duplicateEntry) {
+                    return interaction.editReply(
+                        `Another active forum post already uses the name **${newName}**.`
+                    );
+                }
+            }
+
             try {
                 const thread = await interaction.client.channels.fetch(entry.threadId);
+                await ensureThreadActive(thread);
                 const notes = [];
 
+                if (newName) {
+                    const oldName = entry.name;
+                    entry.name = newName;
+                    notes.push(`Cadet name changed from [${oldName}] to [${newName}]`);
+                    await thread.setName(`CADET | ${newName}`.slice(0, 100));
+                }
                 if (pr !== undefined) {
                     entry.pr = pr;
                     notes.push(`Cadet has made his Personnel Record [${pr}]`);
@@ -186,7 +214,7 @@ module.exports = {
         const seenNames = new Set();
         const choices = Object.values(readState().processed)
             .filter(entry => entry.threadId && entry.name)
-            .filter(entry => !isPassedAndClosed(entry))
+            .filter(entry => !isCadetClosed(entry))
             .filter(entry => entry.name.toLowerCase().includes(focusedValue))
             .filter(entry => {
                 const normalizedName = entry.name.toLowerCase();

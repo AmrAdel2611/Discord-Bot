@@ -3,7 +3,7 @@ const path = require('path');
 const { SlashCommandBuilder } = require('discord.js');
 
 const { getCommandRoles } = require('../utils/guildConfig');
-const { isPassedAndClosed } = require('../utils/cadetRecords');
+const { ensureThreadActive, findCadetEntry, isCadetClosed, isPassedAndClosed } = require('../utils/cadetRecords');
 const {
 	getInstructor,
 	getInstructorChoices
@@ -100,9 +100,7 @@ module.exports = {
 		}
 
 		const state = readState();
-		const entry = Object.values(state.processed).find(
-			item => typeof item.name === 'string' && item.name.toLowerCase() === targetName
-		);
+		const entry = findCadetEntry(state, targetName);
 
 		if (!entry || !entry.threadId) {
 			return interaction.editReply(`Could not find a valid forum thread for cadet: **${targetName}**.`);
@@ -110,12 +108,14 @@ module.exports = {
 
 		try {
 			const thread = await interaction.client.channels.fetch(entry.threadId);
+			await ensureThreadActive(thread);
 			await thread.setName(`FIRED | ${entry.name}`.slice(0, 100));
 			await thread.send({
 				content: buildFireNotice({ toName, reason })
 			});
 			await thread.setArchived(true);
-			state.processed[entry.messageId] = { messageId: entry.messageId };
+			entry.closed = true;
+			entry.status = 'Fired';
 			writeState(state);
 			return interaction.editReply(`Successfully posted a firing notice for **${entry.name}**.`);
 		} catch (error) {
@@ -139,7 +139,7 @@ module.exports = {
 		const seenNames = new Set();
 		const choices = Object.values(readState().processed)
 			.filter(entry => entry.threadId && entry.name)
-			.filter(entry => !isPassedAndClosed(entry))
+			.filter(entry => !isCadetClosed(entry))
 			.filter(entry => entry.name.toLowerCase().includes(focusedValue))
 			.filter(entry => {
 				const normalizedName = entry.name.toLowerCase();

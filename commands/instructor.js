@@ -3,7 +3,8 @@ const { getCommandRole } = require('../utils/guildConfig');
 const {
     addInstructor,
     getInstructorChoices,
-    removeInstructor
+    removeInstructor,
+    updateInstructor
 } = require('../utils/performanceLogs');
 
 module.exports = {
@@ -24,6 +25,18 @@ module.exports = {
                 .setName('ig_name')
                 .setDescription('In-game instructor name')
                 .setAutocomplete(true)
+                .setRequired(true)))
+        .addSubcommand(subcommand => subcommand
+            .setName('alias')
+            .setDescription('Change an instructor\'s name in the roster')
+            .addStringOption(option => option
+                .setName('ig_name')
+                .setDescription('In-game instructor name')
+                .setAutocomplete(true)
+                .setRequired(true))
+            .addStringOption(option => option
+                .setName('new_name')
+                .setDescription('New in-game instructor name')
                 .setRequired(true))),
 
     async execute(interaction) {
@@ -43,6 +56,7 @@ module.exports = {
         }
 
         const name = interaction.options.getString('ig_name').trim();
+        const newName = interaction.options.getString('new_name')?.trim();
         const subcommand = interaction.options.getSubcommand();
 
         if (subcommand === 'add') {
@@ -55,10 +69,22 @@ module.exports = {
             });
         }
 
-        const result = removeInstructor(name);
+        if (subcommand === 'remove') {
+            const result = removeInstructor(name);
+            return interaction.reply({
+                content: result.removed
+                    ? `Removed **${name}** from the instructor roster.`
+                    : `Could not find **${name}** on the instructor roster.`,
+                ephemeral: true
+            });
+        }
+
+        const result = updateInstructor(name, newName);
         return interaction.reply({
-            content: result.removed
-                ? `Removed **${name}** from the instructor roster.`
+            content: result.updated
+                ? `Updated [${name}] to [${newName}] in the instructor roster.`
+                : result.duplicate
+                    ? `**${newName}** is already on the instructor roster.`
                 : `Could not find **${name}** on the instructor roster.`,
             ephemeral: true
         });
