@@ -61,6 +61,17 @@
       "threadId": "1568065559143387146",
       "closed": true,
       "status": "Resigned"
+    },
+    "1573051860644798635": {
+      "messageId": "1573051860644798635",
+      "name": "Test_Krasniqi",
+      "invitedBy": "Niko_Gotti",
+      "date": "23.09.2026",
+      "accountType": "Main",
+      "isSO": false,
+      "trainings": "TBD",
+      "ctoExam": "TBD",
+      "threadId": "1573051862750466180"
     }
   }
 }

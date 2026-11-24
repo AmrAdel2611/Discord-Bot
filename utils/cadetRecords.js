@@ -164,7 +164,7 @@ function findCadetEntry(state, name) {
 }
 
 async function ensureThreadActive(thread) {
-    if (thread?.isArchived) {
+    if (thread?.archived) {
         await thread.setArchived(false);
     }
     return thread;

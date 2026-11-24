@@ -71,6 +71,18 @@ function getCommandRoles(guildId, roleType) {
     return [...new Set(roleIds.filter(Boolean))];
 }
 
+function getTrainingOfficerRoleIds(guildId) {
+    const guild = readGuilds()[guildId];
+    const additionalRoles = Array.isArray(guild?.roles?.TrainingOfficers)
+        ? guild.roles.TrainingOfficers
+        : [];
+    return [...new Set([
+        guild?.roles?.TrainingOfficer,
+        ...additionalRoles,
+        guild?.commands?.training_officer?.role_id
+    ].filter(Boolean))];
+}
+
 function setGuildChannels(guildId, channels) {
     const guilds = readGuilds();
     const guild = guilds[guildId] || { commands: {} };
@@ -89,4 +101,12 @@ function getGuildChannel(guildId, channelName, fallback = null) {
     return readGuilds()[guildId]?.channels?.[channelName] || fallback;
 }
 
-module.exports = { addRoles, getCommandRole, getCommandRoles, getGuildChannel, setGuildChannels, setRole };
+module.exports = {
+    addRoles,
+    getCommandRole,
+    getCommandRoles,
+    getGuildChannel,
+    getTrainingOfficerRoleIds,
+    setGuildChannels,
+    setRole
+};

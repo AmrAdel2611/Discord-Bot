@@ -1,0 +1,82 @@
+{
+  "guilds": {
+    "1548696332980453458": {
+      "test_krasniqi": [
+        {
+          "id": "S-C001",
+          "type": 3,
+          "reason": "Testing Strike Id, message, reply",
+          "issuedById": "529779831970463766",
+          "issuedByName": "Niks",
+          "createdAt": "2026-11-24T15:05:02.734Z",
+          "approval": {
+            "required": 3,
+            "status": "approved",
+            "requestStatus": "sent",
+            "approvers": [
+              {
+                "userId": "646810616018763806",
+                "approvedAt": "2026-11-24T15:05:56.506Z",
+                "reason": "double test"
+              },
+              {
+                "userId": "529779831970463766",
+                "approvedAt": "2026-11-24T15:07:06.770Z"
+              },
+              {
+                "userId": "256569609690415104",
+                "approvedAt": "2026-11-24T15:07:45.505Z",
+                "reason": "hu"
+              }
+            ],
+            "denialVotes": [],
+            "approvedAt": "2026-11-24T15:07:45.505Z"
+          }
+        },
+        {
+          "id": "S-M001",
+          "type": 2,
+          "reason": "Testing",
+          "issuedById": "529779831970463766",
+          "issuedByName": "Niks",
+          "createdAt": "2026-11-24T15:11:49.359Z",
+          "approval": {
+            "required": 1,
+            "status": "approved",
+            "requestStatus": "sent",
+            "approvers": [
+              {
+                "userId": "529779831970463766",
+                "approvedAt": "2026-11-24T15:11:58.961Z"
+              }
+            ],
+            "denialVotes": [],
+            "approvedAt": "2026-11-24T15:11:58.961Z"
+          }
+        },
+        {
+          "id": "S-N001",
+          "type": 1,
+          "reason": "TEsting all ID's",
+          "issuedById": "529779831970463766",
+          "issuedByName": "Niks",
+          "createdAt": "2026-11-24T15:12:52.341Z",
+          "approval": {
+            "required": 1,
+            "status": "approved",
+            "requestStatus": "sent",
+            "approvers": [
+              {
+                "userId": "529779831970463766",
+                "approvedAt": "2026-11-24T15:13:03.671Z",
+                "reason": "woop woop"
+              }
+            ],
+            "denialVotes": [],
+            "approvedAt": "2026-11-24T15:13:03.671Z"
+          }
+        }
+      ]
+    }
+  }
+}

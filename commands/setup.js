@@ -8,6 +8,7 @@ const trainingOfficerCommands = [
     'cto',
     'fire',
     'reenlist',
+    'strike',
     'training',
     'performance'
 ];

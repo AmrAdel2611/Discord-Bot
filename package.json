@@ -1,7 +1,9 @@
 {
   "scripts": {
     "deploy": "node deploy-Global-Cmds.js",
-    "deployTest": "node deploy-Test-Cmds.js"
+    "deployTest": "node deploy-Test-Cmds.js",
+    "clearCmd": "node clear-Global-Cmd.js",
+    "clearTestCmd": "node clear-Test-Global-Cmd.js"
   },
   "dependencies": {
     "axios": "^1.10.0",

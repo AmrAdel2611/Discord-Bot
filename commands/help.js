@@ -23,7 +23,8 @@ module.exports = {
                         '`/cadets edit` - Update a cadet record, name, PR, MAIN/ALT, or UCP.',
                         '`/fire` - Post a disciplinary firing note in a cadet thread.',
                         '`/resign` - Post a resignation notice and close the cadet thread.',
-                        '`/reenlist` - Post a reenlistment note in a cadet thread.'
+                        '`/reenlist` - Post a reenlistment note in a cadet thread.',
+                        '`/strike add/list/roster/search/remove/clear` - Manage cadet strikes. New strikes need three Training Officer votes in the cadet thread; each denial vote requires a reason, and votes can be changed while pending.'
                     ].join('\n')
                 },
                 {
@@ -44,7 +45,7 @@ module.exports = {
                 {
                     name: 'Need Access?',
                     value: [
-                        'The **Training Officer** or **Command** role can use `/cadets`, `/cto`, `/fire`, `/resign`, `/reenlist`, `/training`, `/performance`, and `/blacklist`.',
+                        'The **Training Officer** or **Command** role can use `/cadets`, `/cto`, `/fire`, `/resign`, `/reenlist`, `/training`, `/performance`, `/blacklist`, and `/strike`.',
                         'The **Command** role is required for `/refreshlogs`, `/update`, and `/instructor`.',
                         'If you need access to either role, please contact a bot administrator.'
                     ].join('\n')
