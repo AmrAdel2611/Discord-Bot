@@ -468,26 +468,24 @@ async function fetchPlayer(playerId) {
 
 async function updateForumNames(guildState, persistProgress = () => {}) {
     const entries = guildState.activeEntries;
-    const needsForumName = entries
-        .filter(entry => {
-            const forumName = typeof entry.forumName === 'string'
-                ? entry.forumName.trim().toLowerCase()
-                : '';
-            return !forumName || forumName === 'unavailable' || forumName === 'not linked';
-        });
 
-    for (let start = 0; start < needsForumName.length; start += forumNameBatchSize) {
-        const batch = needsForumName.slice(start, start + forumNameBatchSize);
+    for (let start = 0; start < entries.length; start += forumNameBatchSize) {
+        const batch = entries.slice(start, start + forumNameBatchSize);
         for (const [index, entry] of batch.entries()) {
             const playerId = entry.log?.details?.target_player_id;
             try {
                 const player = await fetchPlayer(playerId);
+                if (typeof player.name === 'string' && player.name.trim()) {
+                    entry.log.details.target_player_name = player.name.trim();
+                }
                 entry.forumName = typeof player.forum_name === 'string' && player.forum_name.trim()
                     ? player.forum_name.trim()
                     : 'Not linked';
             } catch (error) {
                 console.error(`[Blacklist] Could not fetch forum name for player ${playerId}:`, error.message);
-                entry.forumName = 'Unavailable';
+                if (typeof entry.forumName !== 'string' || !entry.forumName.trim()) {
+                    entry.forumName = 'Unavailable';
+                }
                 if (error.message.startsWith('API rate limit persisted')) {
                     persistProgress();
                     throw error;
@@ -500,9 +498,9 @@ async function updateForumNames(guildState, persistProgress = () => {}) {
             }
         }
 
-        if (start + forumNameBatchSize < needsForumName.length) {
+        if (start + batch.length < entries.length) {
             console.log(
-                `[Blacklist] Fetched forum names for ${start + batch.length}/${needsForumName.length}; ` +
+                `[Blacklist] Refreshed player names for ${start + batch.length}/${entries.length}; ` +
                 'pausing before the next batch.'
             );
             await sleep(forumNameBatchDelayMs);
@@ -765,15 +763,20 @@ async function handleBlacklistButton(interaction) {
             const playerId = entry.log.details.target_player_id;
             const player = await fetchPlayer(playerId);
             const log = entry.log;
+            const playerName = typeof player.name === 'string' && player.name.trim()
+                ? player.name.trim()
+                : log.details.target_player_name || 'Unknown';
             const timestamp = Date.parse(log.created_at);
             const date = Number.isFinite(timestamp)
                 ? `<t:${Math.floor(timestamp / 1000)}:F>`
                 : String(log.created_at || 'Unknown');
             const detailFields = Object.entries(log.details).map(([name, value]) => ({
                 name: name.replace(/_/g, ' ').replace(/\b\w/g, character => character.toUpperCase()).slice(0, 256),
-                value: typeof value === 'string'
-                    ? value.slice(0, 1024)
-                    : JSON.stringify(value).slice(0, 1024),
+                value: name === 'target_player_name'
+                    ? String(playerName).slice(0, 1024)
+                    : typeof value === 'string'
+                        ? value.slice(0, 1024)
+                        : JSON.stringify(value).slice(0, 1024),
                 inline: true
             }));
             const embed = new EmbedBuilder()
@@ -781,7 +784,7 @@ async function handleBlacklistButton(interaction) {
                 .setColor(0xE74C3C)
                 .setDescription(log.message || 'Active faction blacklist entry')
                 .addFields(
-                    { name: 'In-game Name', value: String(log.details.target_player_name || 'Unknown'), inline: true },
+                    { name: 'In-game Name', value: String(playerName), inline: true },
                     {
                         name: 'Forum Name',
                         value: typeof player.forum_name === 'string' && player.forum_name.trim()
