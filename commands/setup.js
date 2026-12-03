@@ -10,6 +10,7 @@ const trainingOfficerCommands = [
     'reenlist',
     'strike',
     'training',
+    'training-remove',
     'performance'
 ];
 

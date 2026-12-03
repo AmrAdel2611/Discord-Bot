@@ -17,11 +17,11 @@ const legacyStatePath = path.join(__dirname, '..', 'blacklist_logs.json');
 const cachedLogsPath = path.join(__dirname, '..', 'logs.json');
 const pageSize = 100;
 const entriesPerPage = 10;
-const blacklistEventsPerSync = 5;
+const blacklistEventsPerSync = 20;
 const logPageRequestDelayMs = 2000;
-const forumNameBatchSize = 5;
+const forumNameBatchSize = 20;
 const forumNameRequestDelayMs = 1000;
-const forumNameBatchDelayMs = 5000;
+const forumNameBatchDelayMs = 3500;
 const pendingSyncs = new Map();
 
 function isRecord(value) {

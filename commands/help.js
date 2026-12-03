@@ -14,6 +14,7 @@ module.exports = {
                     name: 'Training Modules',
                     value: [
                         '`/training` - Post a training completion review.',
+                        '`/training-remove` - Undo a training completion and stop CTO notifications.',
                         '`/cto` - Post a CTO exam result and close passed records.',
                     ].join('\n')
                 },
@@ -45,7 +46,7 @@ module.exports = {
                 {
                     name: 'Need Access?',
                     value: [
-                        'The **Training Officer** or **Command** role can use `/cadets`, `/cto`, `/fire`, `/resign`, `/reenlist`, `/training`, `/performance`, `/blacklist`, and `/strike`.',
+                        'The **Training Officer** or **Command** role can use `/cadets`, `/cto`, `/fire`, `/resign`, `/reenlist`, `/training`, `/training-remove`, `/performance`, `/blacklist`, and `/strike`.',
                         'The **Command** role is required for `/refreshlogs`, `/update`, and `/instructor`.',
                         'If you need access to either role, please contact a bot administrator.'
                     ].join('\n')
