@@ -286,6 +286,15 @@
       "cadet": "Dibran_Hoxha",
       "date": "03.11.2026",
       "recordedAt": "2026-11-06T00:52:45.224Z"
+    },
+    {
+      "id": "cto:1573051860644798635:1797295148374",
+      "type": "cto",
+      "instructor": "Ganza_Marino",
+      "cadet": "Test_Krasniqi",
+      "result": "Passed",
+      "date": "2026-12-15",
+      "recordedAt": "2026-12-15T00:39:08.376Z"
     }
   ],
   "aliases": {

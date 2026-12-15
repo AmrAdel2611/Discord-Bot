@@ -101,12 +101,34 @@ function getGuildChannel(guildId, channelName, fallback = null) {
     return readGuilds()[guildId]?.channels?.[channelName] || fallback;
 }
 
+function getCtoTrainingRequired(guildId) {
+    return readGuilds()[guildId]?.commands?.cto?.training_required === true;
+}
+
+function setCtoTrainingRequired(guildId, required) {
+    if (typeof required !== 'boolean') {
+        throw new TypeError('CTO training requirement must be a boolean.');
+    }
+
+    const guilds = readGuilds();
+    const guild = guilds[guildId] || {};
+    guild.commands = guild.commands || {};
+    guild.commands.cto = {
+        ...(guild.commands.cto || {}),
+        training_required: required
+    };
+    guilds[guildId] = guild;
+    writeGuilds(guilds);
+}
+
 module.exports = {
     addRoles,
+    getCtoTrainingRequired,
     getCommandRole,
     getCommandRoles,
     getGuildChannel,
     getTrainingOfficerRoleIds,
+    setCtoTrainingRequired,
     setGuildChannels,
     setRole
 };

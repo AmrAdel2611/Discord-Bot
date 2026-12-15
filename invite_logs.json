@@ -5,7 +5,34 @@
       "isSO": false,
       "trainings": "TBD",
       "ctoExam": "TBD",
-      "accountType": "Main"
+      "accountType": "Main",
+      "trainingPhases": {
+        "1": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        },
+        "2": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        },
+        "3": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        },
+        "4": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        }
+      },
+      "trainingCompleted": false
     },
     "1568059901438337166": {
       "messageId": "1568059901438337166",
@@ -19,7 +46,34 @@
       "threadId": "1568059902985896058",
       "ctoResult": "Passed",
       "ctoOfficer": "Testing_Alias",
-      "closed": true
+      "closed": true,
+      "trainingPhases": {
+        "1": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        },
+        "2": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        },
+        "3": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        },
+        "4": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        }
+      },
+      "trainingCompleted": false
     },
     "1568060926102601922": {
       "messageId": "1568060926102601922",
@@ -33,7 +87,34 @@
       "threadId": "1568060928157814958",
       "ctoResult": "Passed",
       "ctoOfficer": "Lorenzo_Whittaker",
-      "closed": true
+      "closed": true,
+      "trainingPhases": {
+        "1": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        },
+        "2": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        },
+        "3": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        },
+        "4": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        }
+      },
+      "trainingCompleted": false
     },
     "1568062835571953798": {
       "messageId": "1568062835571953798",
@@ -42,12 +123,39 @@
       "date": "03.11.2026",
       "accountType": "Main",
       "isSO": false,
-      "trainings": "Done",
+      "trainings": "TBD",
       "ctoExam": "TBD",
       "threadId": "1568062837547339906",
       "closed": true,
       "status": "Resigned",
-      "guildId": "1548696332980453458"
+      "guildId": "1548696332980453458",
+      "trainingPhases": {
+        "1": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        },
+        "2": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        },
+        "3": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        },
+        "4": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        }
+      },
+      "trainingCompleted": false
     },
     "1568065557406683217": {
       "messageId": "1568065557406683217",
@@ -60,7 +168,34 @@
       "ctoExam": "TBD",
       "threadId": "1568065559143387146",
       "closed": true,
-      "status": "Resigned"
+      "status": "Resigned",
+      "trainingPhases": {
+        "1": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        },
+        "2": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        },
+        "3": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        },
+        "4": {
+          "completed": false,
+          "completedAt": null,
+          "instructorId": null,
+          "notes": ""
+        }
+      },
+      "trainingCompleted": false
     },
     "1573051860644798635": {
       "messageId": "1573051860644798635",
@@ -68,11 +203,51 @@
       "invitedBy": "Niko_Gotti",
       "date": "23.09.2026",
       "accountType": "Main",
-      "isSO": false,
-      "trainings": "TBD",
-      "ctoExam": "TBD",
+      "isSO": true,
+      "trainings": "Done",
+      "ctoExam": "Passed (15.12.2026)",
       "threadId": "1573051862750466180",
-      "guildId": "1548696332980453458"
+      "guildId": "1548696332980453458",
+      "trainingPhases": {
+        "1": {
+          "completed": true,
+          "completedAt": "2026-12-15T00:13:27.510Z",
+          "instructorId": "529779831970463766",
+          "notes": "Bad Cadet"
+        },
+        "2": {
+          "completed": true,
+          "completedAt": "2026-12-15T00:17:33.670Z",
+          "instructorId": "529779831970463766",
+          "notes": ""
+        },
+        "3": {
+          "completed": true,
+          "completedAt": "2026-12-15T00:17:34.836Z",
+          "instructorId": "529779831970463766",
+          "notes": ""
+        },
+        "4": {
+          "completed": true,
+          "completedAt": "2026-12-15T00:17:35.678Z",
+          "instructorId": "529779831970463766",
+          "notes": ""
+        }
+      },
+      "trainingCompleted": true,
+      "ctoResult": "Passed",
+      "ctoOfficer": "Ganza_Marino",
+      "ctoPassed": true,
+      "ctoStages": {
+        "stage1": "PASS",
+        "stage2": "PASS",
+        "stage3": "PASS"
+      },
+      "ctoCompletedAt": "2026-12-15T00:39:06.960Z",
+      "ctoExaminer": "Ganza_Marino",
+      "ctoNotes": "Decent needs more work",
+      "ctoBadgeNumber": "12345",
+      "closed": true
     }
   }
 }

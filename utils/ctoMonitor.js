@@ -1,5 +1,11 @@
 const axios = require('axios');
-const { buildInvitePost, readState, writeState } = require('./cadetRecords');
+const {
+    buildInvitePost,
+    hasPassedCto,
+    isAllPhasesCompleted,
+    readState,
+    writeState
+} = require('./cadetRecords');
 const { getCommandRole } = require('./guildConfig');
 
 const CTO_NOTIFICATION_CHANNEL_ID = '1548696333878165566';
@@ -31,7 +37,11 @@ function cancelCtoCheck(entry) {
 
 function scheduleCtoCheck(client, entry) {
     const key = entry.threadId || normalizeName(entry.name);
-    if (!key || !entry.ctoDueAt) return;
+    if (!key) return;
+    if (!entry.ctoDueAt || !isAllPhasesCompleted(entry) || hasPassedCto(entry)) {
+        cancelCtoCheck(entry);
+        return;
+    }
 
     const now = Date.now();
     const dueAt = new Date(entry.ctoDueAt).getTime();
@@ -77,7 +87,8 @@ async function checkCtoMembers(client, now = new Date()) {
     let changed = false;
 
     for (const entry of Object.values(state.processed || {})) {
-        if (!entry.name || !entry.ctoDueAt) continue;
+        if (!entry.name || !entry.ctoDueAt
+            || !isAllPhasesCompleted(entry) || hasPassedCto(entry)) continue;
 
         const dueAt = new Date(entry.ctoDueAt);
         if (Number.isNaN(dueAt.getTime()) || dueAt.getTime() > now.getTime()) continue;

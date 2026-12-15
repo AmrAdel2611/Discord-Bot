@@ -12,6 +12,10 @@
       "blacklistAudit": "1558421676247490610",
       "strikeApprovals": "1548696333878165566"
     },
-    "commands": {}
+    "commands": {
+      "cto": {
+        "training_required": true
+      }
+    }
   }
 }

@@ -6,6 +6,7 @@ const {
     findCadetEntry,
     isCadetClosed,
     readState,
+    resetTrainingProgress,
     writeState
 } = require('../utils/cadetRecords');
 const { cancelCtoCheck } = require('../utils/ctoMonitor');
@@ -62,7 +63,7 @@ module.exports = {
             return interaction.editReply(`Could not find a valid forum thread for cadet: **${cadetName}**.`);
         }
 
-        entry.trainings = 'TBD';
+        resetTrainingProgress(entry);
         for (const field of ['ctoDueAt', 'lastCtoPingAt', 'nextCtoPingAt']) {
             delete entry[field];
         }

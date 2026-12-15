@@ -1,13 +1,25 @@
-const { SlashCommandBuilder } = require('discord.js');
+const {
+    ActionRowBuilder,
+    ModalBuilder,
+    SlashCommandBuilder,
+    TextInputBuilder,
+    TextInputStyle
+} = require('discord.js');
+const { randomBytes } = require('crypto');
 require('dotenv').config();
 
-const { getCommandRoles, getGuildChannel } = require('../utils/guildConfig');
+const {
+    getCommandRoles,
+    getCtoTrainingRequired,
+    getGuildChannel
+} = require('../utils/guildConfig');
 const {
     buildInvitePost,
     ensureThreadActive,
     findCadetEntry,
+    getCompletedTrainingPhaseCount,
+    isAllPhasesCompleted,
     isCadetClosed,
-    isPassedAndClosed,
     readState,
     writeState
 } = require('../utils/cadetRecords');
@@ -19,9 +31,11 @@ const {
 const { cancelCtoCheck } = require('../utils/ctoMonitor');
 
 const setRankChannelId = process.env.SET_RANK_CHANNEL_ID;
+const pendingCtoExams = new Map();
+const PENDING_CTO_EXAM_TTL_MS = 15 * 60 * 1000;
+const BADGE_NUMBER_PATTERN = /^(?:SO-)?\d{1,10}$/i;
 
-function formatStatusDate() {
-    const now = new Date();
+function formatStatusDate(now = new Date()) {
     return `${String(now.getUTCDate()).padStart(2, '0')}.${String(now.getUTCMonth() + 1).padStart(2, '0')}.${now.getUTCFullYear()}`;
 }
 
@@ -51,48 +65,169 @@ async function sendSetRankMessage(client, guildId, cadetName, rank, serviceNumbe
     await channel.send(`/setrank ${cadetName}${badgePart} ${rank}`);
 }
 
-function buildCtoNotice(toName, badge, result) {
-    const now = new Date();
-    const day = String(now.getUTCDate()).padStart(2, '0');
-    const month = String(now.getUTCMonth() + 1).padStart(2, '0');
-    const year = now.getUTCFullYear();
-    const dateFormatted = `${day}-${month}-${year}`;
+const ESC = '\u001b';
 
-    if (result === 'Passed') {
-        return [
-            '```ansi',
-            '\u001b[2;32mPerformance review\u001b[0m',
-            `\u001b[1;2mCO name: ${toName}`,
-            'Rank: Training Officer',
-            `Date: ${dateFormatted}\u001b[0m`,
-            '',
-            'The results of the performance review:',
-            'AUTOMATED: This employee has been performing above what is expected. The employee has been noted positively and is developing his skills as required.',
-            '',
-            'The employee passed his officer test and therefore is considered above average.',
-            '',
-            'PERSONAL:',
-            `Promoted to Police Officer I, service number "${badge}"; assigned!`,
-            '```'
-        ].join('\n');
+function buildCtoExamAnsi({
+    cadetName,
+    examinerTag,
+    dateStr,
+    stage1,
+    stage2,
+    stage3,
+    badgeNumber,
+    notes
+}) {
+    const allPassed = stage1 === 'PASS' && stage2 === 'PASS' && stage3 === 'PASS';
+    const fmtResult = res =>
+        res === 'PASS' ? `${ESC}[1;32mPASS${ESC}[0m` : `${ESC}[1;31mFAIL${ESC}[0m`;
+
+    const lines = [
+        `${ESC}[1;34m==================================================${ESC}[0m`,
+        `${ESC}[1;37mSAN ANDREAS POLICE ACADEMY — CTO EXAM SCORECARD${ESC}[0m`,
+        `${ESC}[1;34m==================================================${ESC}[0m`,
+        '',
+        `${ESC}[0;37m• Cadet Name:${ESC}[0m ${ESC}[1;37m${cadetName}${ESC}[0m`,
+        `${ESC}[0;37m• CTO Examiner:${ESC}[0m ${examinerTag}`,
+        `${ESC}[0;37m• Date:${ESC}[0m ${dateStr}`,
+    ];
+
+    if (allPassed && badgeNumber) {
+        lines.push(`${ESC}[0;37m• Assigned Badge:${ESC}[0m ${ESC}[1;36m#${badgeNumber}${ESC}[0m`);
     }
 
-    return [
-        '```ansi',
-        '\u001b[2;31mPerformance review\u001b[0m',
-        `\u001b[1;2mCO name: ${toName}`,
-        'Rank: Training Officer',
-        `Date: ${dateFormatted}\u001b[0m`,
+    lines.push(
         '',
-        'The results of the performance review:',
-        'AUTOMATED: This employee has not demonstrated sufficient comprehension of operational procedures. Additional guidance is required.',
-        '',
-        'The employee failed his officer test and is currently marked as needing improvement.',
-        '',
-        'PERSONAL:',
-        'Cadet failed the CTO evaluation. Re-evaluation required under supervising officer.',
-        '```'
-    ].join('\n');
+        `${ESC}[1;34m[CTO EXAMINATION BREAKDOWN]${ESC}[0m`,
+        `${ESC}[0;37m-> Stage 1 — Oral Theory, 10-Codes & Conduct Rules:${ESC}[0m ${fmtResult(stage1)}`,
+        `${ESC}[0;37m-> Stage 2 — Live Patrol, Radio Syntax & 10-55 Execution:${ESC}[0m ${fmtResult(stage2)}`,
+        `${ESC}[0;37m-> Stage 3 — Use of Force, Tactical Comms & Garage Processing:${ESC}[0m ${fmtResult(stage3)}`,
+        ''
+    );
+
+    if (notes) {
+        lines.push(`${ESC}[0;37m• Examiner Notes:${ESC}[0m ${notes}`);
+    }
+
+    if (allPassed) {
+        lines.push(
+            `${ESC}[0;37m• Final Recommendation:${ESC}[0m ${ESC}[1;32mPROMOTE TO POLICE OFFICER${ESC}[0m`
+        );
+    } else {
+        lines.push(
+            `${ESC}[0;37m• Final Recommendation:${ESC}[0m ${ESC}[1;31mFAILED — REMEDIAL REQUIRED${ESC}[0m`
+        );
+    }
+
+    lines.push(`${ESC}[1;34m==================================================${ESC}[0m`);
+    return `\`\`\`ansi\n${lines.join('\n')}\n\`\`\``;
+}
+
+function createBadgeModal(token) {
+    return new ModalBuilder()
+        .setCustomId(`cto:badge:${token}`)
+        .setTitle('Assign Cadet Badge Number')
+        .addComponents(
+            new ActionRowBuilder().addComponents(
+                new TextInputBuilder()
+                    .setCustomId('badge_number')
+                    .setLabel('Cadet Badge Number')
+                    .setPlaceholder('e.g. 12345')
+                    .setStyle(TextInputStyle.Short)
+                    .setRequired(true)
+                    .setMinLength(1)
+                    .setMaxLength(20)
+            )
+        );
+}
+
+function cleanupPendingCtoExams(now = Date.now()) {
+    for (const [token, pending] of pendingCtoExams) {
+        if (pending.expiresAt <= now) {
+            pendingCtoExams.delete(token);
+        }
+    }
+}
+
+function validateBadgeNumber(value) {
+    return BADGE_NUMBER_PATTERN.test(value);
+}
+
+async function postCtoExam(interaction, {
+    state,
+    entry,
+    toName,
+    stage1,
+    stage2,
+    stage3,
+    notes,
+    badgeNumber
+}) {
+    const allPassed = stage1 === 'PASS' && stage2 === 'PASS' && stage3 === 'PASS';
+    const result = allPassed ? 'Passed' : 'Failed';
+
+    try {
+        const thread = await interaction.client.channels.fetch(entry.threadId);
+        await ensureThreadActive(thread);
+        const completedAt = new Date();
+        const notice = buildCtoExamAnsi({
+            cadetName: entry.name,
+            examinerTag: toName,
+            dateStr: formatStatusDate(completedAt),
+            stage1,
+            stage2,
+            stage3,
+            badgeNumber,
+            notes
+        });
+        await thread.send({ content: notice });
+
+        entry.ctoExam = `${result} (${formatStatusDate(completedAt)})`;
+        entry.ctoResult = result;
+        entry.ctoOfficer = toName;
+        entry.ctoPassed = allPassed;
+        entry.ctoStages = { stage1, stage2, stage3 };
+        entry.ctoCompletedAt = completedAt.toISOString();
+        entry.ctoExaminer = toName;
+        entry.ctoNotes = notes;
+        if (allPassed) {
+            entry.ctoBadgeNumber = badgeNumber;
+        }
+        recordCto(entry, toName, result);
+
+        if (allPassed) {
+            entry.closed = true;
+            cancelCtoCheck(entry);
+            entry.isSO = true;
+            for (const field of ['ctoDueAt', 'lastCtoPingAt', 'nextCtoPingAt']) {
+                delete entry[field];
+            }
+        }
+
+        const starterMessage = await thread.fetchStarterMessage();
+        await starterMessage.edit({ content: buildInvitePost(entry) });
+        writeState(state);
+
+        if (allPassed) {
+            await sendSetRankMessage(
+                interaction.client,
+                interaction.guildId,
+                entry.name,
+                'Police Officer I',
+                badgeNumber,
+                entry.accountType
+            );
+            await closePassedCtoThread(thread);
+
+            return interaction.editReply(
+                `Successfully posted CTO result (Passed), sent the promotion command for badge **${badgeNumber}**, and closed the post.`
+            );
+        }
+
+        return interaction.editReply(`Successfully posted CTO result (Failed) for **${entry.name}**.`);
+    } catch (err) {
+        console.error(err);
+        return interaction.editReply(`Failed to post CTO review: ${err.message}`);
+    }
 }
 
 async function closePassedCtoThread(thread) {
@@ -123,16 +258,33 @@ module.exports = {
             .setAutocomplete(true)
             .setRequired(true))
         .addStringOption(opt => opt
-            .setName('result')
-            .setDescription('Exam result')
+            .setName('stage1')
+            .setDescription('Stage 1 — Oral Theory, 10-Codes & Conduct Rules')
             .setRequired(true)
             .addChoices(
-                { name: 'Passed', value: 'Passed' },
-                { name: 'Failed', value: 'Failed' }
+                { name: 'PASS', value: 'PASS' },
+                { name: 'FAIL', value: 'FAIL' }
             ))
         .addStringOption(opt => opt
-            .setName('badge')
-            .setDescription('Assigned Badge / Service Number (if passed)')
+            .setName('stage2')
+            .setDescription('Stage 2 — Live Patrol, Radio Syntax & 10-55 Execution')
+            .setRequired(true)
+            .addChoices(
+                { name: 'PASS', value: 'PASS' },
+                { name: 'FAIL', value: 'FAIL' }
+            ))
+        .addStringOption(opt => opt
+            .setName('stage3')
+            .setDescription('Stage 3 — Use of Force, Tactical Comms & Garage Processing')
+            .setRequired(true)
+            .addChoices(
+                { name: 'PASS', value: 'PASS' },
+                { name: 'FAIL', value: 'FAIL' }
+            ))
+        .addStringOption(opt => opt
+            .setName('notes')
+            .setDescription('Examiner Notes (optional)')
+            .setMaxLength(800)
             .setRequired(false)),
 
     async execute(interaction) {
@@ -153,8 +305,11 @@ module.exports = {
 
         const cadetName = interaction.options.getString('cadet_name').trim().toLowerCase();
         const toName = interaction.options.getString('to_name').trim();
-        const badge = interaction.options.getString('badge')?.trim();
-        const result = interaction.options.getString('result');
+        const stage1 = interaction.options.getString('stage1');
+        const stage2 = interaction.options.getString('stage2');
+        const stage3 = interaction.options.getString('stage3');
+        const notes = interaction.options.getString('notes')?.trim() || '';
+        const allPassed = stage1 === 'PASS' && stage2 === 'PASS' && stage3 === 'PASS';
 
         if (!getInstructor(toName)) {
             return interaction.reply({
@@ -163,69 +318,132 @@ module.exports = {
             });
         }
 
-        if (result === 'Passed' && !badge) {
+        const state = readState();
+        const entry = findCadetEntry(state, cadetName);
+
+        if (!entry || !entry.threadId || isCadetClosed(entry)) {
             return interaction.reply({
-                content: 'You must provide a badge/service number when marking a cadet as **Passed**.',
+                content: `Could not find a valid forum thread for cadet: **${cadetName}**.`,
+                ephemeral: true
+            });
+        }
+
+        if (getCtoTrainingRequired(interaction.guildId) && !isAllPhasesCompleted(entry)) {
+            const completedPhases = getCompletedTrainingPhaseCount(entry);
+            return interaction.reply({
+                content: `This server requires field training before a CTO exam. **${entry.name}** has completed ${completedPhases}/4 phases.`,
+                ephemeral: true
+            });
+        }
+
+        const exam = { toName, stage1, stage2, stage3, notes };
+        if (allPassed) {
+            const entryId = Object.entries(state.processed)
+                .find(([, record]) => record === entry)?.[0];
+            if (!entryId) {
+                return interaction.reply({
+                    content: 'Could not preserve the selected cadet record for badge confirmation. Run `/cto` again.',
+                    ephemeral: true
+                });
+            }
+
+            cleanupPendingCtoExams();
+            const token = randomBytes(16).toString('hex');
+            pendingCtoExams.set(token, {
+                ...exam,
+                userId: interaction.user.id,
+                guildId: interaction.guildId,
+                entryId,
+                threadId: entry.threadId,
+                expiresAt: Date.now() + PENDING_CTO_EXAM_TTL_MS
+            });
+
+            try {
+                return await interaction.showModal(createBadgeModal(token));
+            } catch (error) {
+                pendingCtoExams.delete(token);
+                throw error;
+            }
+        }
+
+        await interaction.deferReply({ ephemeral: true });
+        return postCtoExam(interaction, { state, entry, ...exam });
+    },
+
+    async handleModal(interaction) {
+        const [commandName, action, token] = interaction.customId.split(':');
+        if (commandName !== 'cto' || action !== 'badge') {
+            return;
+        }
+
+        cleanupPendingCtoExams();
+        const pending = pendingCtoExams.get(token);
+        if (!pending) {
+            return interaction.reply({
+                content: 'This badge request has expired. Run `/cto` again.',
+                ephemeral: true
+            });
+        }
+
+        if (interaction.user.id !== pending.userId || interaction.guildId !== pending.guildId) {
+            return interaction.reply({
+                content: 'This badge request belongs to a different examiner or server.',
+                ephemeral: true
+            });
+        }
+
+        pendingCtoExams.delete(token);
+        const badgeNumber = interaction.fields.getTextInputValue('badge_number').trim();
+        if (!validateBadgeNumber(badgeNumber)) {
+            return interaction.reply({
+                content: 'Enter a badge number containing 1-10 digits, optionally prefixed with `SO-`.',
+                ephemeral: true
+            });
+        }
+
+        const roleIds = getCommandRoles(interaction.guildId, 'training_officer');
+        if (!roleIds.some(roleId => interaction.member.roles.cache.has(roleId))) {
+            return interaction.reply({
+                content: 'You no longer have the role required to use `/cto`.',
+                ephemeral: true
+            });
+        }
+
+        if (!getInstructor(pending.toName)) {
+            return interaction.reply({
+                content: `**${pending.toName}** is no longer on the instructor roster.`,
+                ephemeral: true
+            });
+        }
+
+        const state = readState();
+        const entry = state.processed[pending.entryId];
+        if (!entry || entry.threadId !== pending.threadId || isCadetClosed(entry)) {
+            return interaction.reply({
+                content: 'The cadet thread is no longer available for this CTO exam.',
+                ephemeral: true
+            });
+        }
+
+        if (getCtoTrainingRequired(interaction.guildId) && !isAllPhasesCompleted(entry)) {
+            const completedPhases = getCompletedTrainingPhaseCount(entry);
+            return interaction.reply({
+                content: `This server requires field training before a CTO exam. **${entry.name}** has completed ${completedPhases}/4 phases.`,
                 ephemeral: true
             });
         }
 
         await interaction.deferReply({ ephemeral: true });
-        const state = readState();
-        const entry = findCadetEntry(state, cadetName);
-
-        if (!entry || !entry.threadId || isCadetClosed(entry)) {
-            return interaction.editReply(`Could not find a valid forum thread for cadet: **${cadetName}**.`);
-        }
-
-        try {
-            const thread = await interaction.client.channels.fetch(entry.threadId);
-            await ensureThreadActive(thread);
-            const notice = buildCtoNotice(toName, badge, result);
-            await thread.send({ content: notice });
-
-            entry.ctoExam = `${result} (${formatStatusDate()})`;
-            entry.ctoResult = result;
-            entry.ctoOfficer = toName;
-            recordCto(entry, toName, result);
-
-            if (result === 'Passed') {
-                entry.closed = true;
-            }
-
-            if (result === 'Passed') {
-                cancelCtoCheck(entry);
-                entry.isSO = true;
-                for (const field of ['ctoDueAt', 'nextCtoPingAt']) {
-                    delete entry[field];
-                }
-            }
-
-            const starterMessage = await thread.fetchStarterMessage();
-            await starterMessage.edit({ content: buildInvitePost(entry) });
-            writeState(state);
-
-            if (result === 'Passed') {
-                await sendSetRankMessage(
-                    interaction.client,
-                    interaction.guildId,
-                    entry.name,
-                    'Police Officer I',
-                    badge,
-                    entry.accountType
-                );
-                await closePassedCtoThread(thread);
-
-                return interaction.editReply(
-                    `Successfully posted CTO result (Passed), sent the promotion command for badge **${badge}**, and closed the post.`
-                );
-            }
-
-            return interaction.editReply(`Successfully posted CTO result (${result}) for **${entry.name}**.`);
-        } catch (err) {
-            console.error(err);
-            return interaction.editReply(`Failed to post CTO review: ${err.message}`);
-        }
+        return postCtoExam(interaction, {
+            state,
+            entry,
+            toName: pending.toName,
+            stage1: pending.stage1,
+            stage2: pending.stage2,
+            stage3: pending.stage3,
+            notes: pending.notes,
+            badgeNumber
+        });
     },
 
     async autocomplete(interaction) {
@@ -256,5 +474,7 @@ module.exports = {
             .map(entry => ({ name: entry.name, value: entry.name }));
 
         await interaction.respond(choices);
-    }
+    },
+
+    buildCtoExamAnsi
 };

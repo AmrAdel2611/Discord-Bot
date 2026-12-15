@@ -8,6 +8,133 @@ const { recordInvite } = require('./performanceLogs');
 const statePath = path.join(__dirname, '..', 'invite_logs.json');
 const sourceChannelId = process.env.INVITE_LOGS_CHANNEL_ID;
 const outputChannelId = process.env.post_channel;
+const TRAINING_PHASES = [1, 2, 3, 4];
+
+function isRecord(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function normalizeTrainingEntry(entry) {
+    let changed = false;
+    const legacyTrainingCompleted = entry.trainingCompleted === true;
+    if (!isRecord(entry.trainingPhases)) {
+        entry.trainingPhases = {};
+        changed = true;
+    }
+
+    for (const phase of TRAINING_PHASES) {
+        const key = String(phase);
+        const existing = isRecord(entry.trainingPhases[key])
+            ? entry.trainingPhases[key]
+            : {};
+        const normalized = {
+            completed: legacyTrainingCompleted || existing.completed === true,
+            completedAt: typeof existing.completedAt === 'string' ? existing.completedAt : null,
+            instructorId: typeof existing.instructorId === 'string' ? existing.instructorId : null,
+            notes: typeof existing.notes === 'string' ? existing.notes : ''
+        };
+        if (JSON.stringify(existing) !== JSON.stringify(normalized)) {
+            entry.trainingPhases[key] = normalized;
+            changed = true;
+        }
+    }
+
+    const completed = isAllPhasesCompleted(entry);
+    if (entry.trainingCompleted !== completed) {
+        entry.trainingCompleted = completed;
+        changed = true;
+    }
+
+    if (completed) {
+        if (entry.trainings !== 'Done') {
+            entry.trainings = 'Done';
+            changed = true;
+        }
+    } else {
+        if (typeof entry.trainings === 'string' && entry.trainings.trim().toLowerCase() === 'done') {
+            entry.trainings = 'TBD';
+            changed = true;
+        }
+        for (const field of ['ctoDueAt', 'lastCtoPingAt', 'nextCtoPingAt']) {
+            if (Object.prototype.hasOwnProperty.call(entry, field)) {
+                delete entry[field];
+                changed = true;
+            }
+        }
+    }
+
+    return changed;
+}
+
+function getTrainingPhases(entry) {
+    normalizeTrainingEntry(entry);
+    return entry.trainingPhases;
+}
+
+function getCompletedTrainingPhaseCount(entry) {
+    const phases = getTrainingPhases(entry);
+    return TRAINING_PHASES.filter(phase => phases[String(phase)].completed).length;
+}
+
+function getNextTrainingPhase(entry) {
+    const phases = getTrainingPhases(entry);
+    return TRAINING_PHASES.find(phase => !phases[String(phase)].completed) || null;
+}
+
+function isAllPhasesCompleted(entry) {
+    if (entry?.trainingCompleted === true) return true;
+    const phases = isRecord(entry?.trainingPhases) ? entry.trainingPhases : {};
+    return TRAINING_PHASES.every(phase => phases[String(phase)]?.completed === true);
+}
+
+function completeTrainingPhase(entry, phase, { completedAt = new Date(), instructorId, notes = '' } = {}) {
+    if (!Number.isInteger(phase) || !TRAINING_PHASES.includes(phase)) {
+        throw new RangeError('Training phase must be an integer from 1 through 4.');
+    }
+
+    normalizeTrainingEntry(entry);
+    const nextPhase = getNextTrainingPhase(entry);
+    if (nextPhase !== phase) {
+        throw new Error(nextPhase
+            ? `Phase ${nextPhase} must be completed before Phase ${phase}.`
+            : 'All four field training phases are already complete.');
+    }
+
+    entry.trainingPhases[String(phase)] = {
+        completed: true,
+        completedAt: completedAt.toISOString(),
+        instructorId: typeof instructorId === 'string' ? instructorId : null,
+        notes: typeof notes === 'string' ? notes : ''
+    };
+
+    const allPhasesCompleted = isAllPhasesCompleted(entry);
+    entry.trainingCompleted = allPhasesCompleted;
+    if (allPhasesCompleted) {
+        entry.trainings = 'Done';
+        entry.ctoDueAt = new Date(completedAt.getTime() + 12 * 60 * 60 * 1000).toISOString();
+        entry.lastCtoPingAt = null;
+        entry.nextCtoPingAt = null;
+    } else {
+        entry.trainings = 'TBD';
+        delete entry.ctoDueAt;
+        delete entry.lastCtoPingAt;
+        delete entry.nextCtoPingAt;
+    }
+}
+
+function resetTrainingProgress(entry) {
+    entry.trainingPhases = Object.fromEntries(TRAINING_PHASES.map(phase => [
+        String(phase),
+        { completed: false, completedAt: null, instructorId: null, notes: '' }
+    ]));
+    entry.trainingCompleted = false;
+    entry.trainings = 'TBD';
+}
+
+function hasPassedCto(entry) {
+    return entry?.ctoResult?.toLowerCase() === 'passed'
+        || /^passed(?:\s|$)/i.test(entry?.ctoExam || '');
+}
 
 function readState() {
     if (!fs.existsSync(statePath)) {
@@ -28,6 +155,10 @@ function readState() {
                 changed = true;
             }
 
+            if (normalizeTrainingEntry(entry)) {
+                changed = true;
+            }
+
             if (Object.keys(entry).length === 1 && entry.messageId) {
                 continue;
             }
@@ -45,8 +176,8 @@ function readState() {
                 changed = true;
             }
 
-            if (isPassedAndClosed(entry)) {
-                for (const field of ['ctoDueAt', 'nextCtoPingAt']) {
+            if (hasPassedCto(entry)) {
+                for (const field of ['ctoDueAt', 'lastCtoPingAt', 'nextCtoPingAt']) {
                     if (Object.prototype.hasOwnProperty.call(entry, field)) {
                         delete entry[field];
                         changed = true;
@@ -102,13 +233,17 @@ function parseInviteLog(message) {
 }
 
 function buildInvitePost(invite) {
+    const completedPhases = getCompletedTrainingPhaseCount(invite);
+    const trainingStatus = completedPhases === 4
+        ? '4/4 Phases Complete (CTO Eligible)'
+        : `${completedPhases}/4 Phases Complete`;
     const lines = [
         `Date of Invite: ${invite.date}`,
         `Invited By: ${invite.invitedBy}`,
         `PR: ${invite.pr || 'TBA'}`,
         `Main or Alt: ${invite.accountType || ''}`,
         `If alt, main: ${invite.mainUcp || (invite.accountType === 'Main' ? invite.ucp || '' : '')}`,
-        `Trainings: ${invite.trainings || 'None'}`,
+        `Training: ${trainingStatus}`,
         `CTO Exam: ${invite.ctoExam || 'TBD'}`
     ];
 
@@ -133,10 +268,8 @@ function buildInvitePost(invite) {
 }
 
 function isPassedAndClosed(entry) {
-    const passed = entry.ctoResult?.toLowerCase() === 'passed'
-        || /^passed(?:\s|$)/i.test(entry.ctoExam || '');
     const closed = entry.closed === true || entry.isclosed === true || entry.isClosed === true;
-    return passed && closed;
+    return hasPassedCto(entry) && closed;
 }
 
 function isCadetClosed(entry) {
@@ -269,14 +402,22 @@ async function refreshInviteLogs(interaction) {
 
 module.exports = {
     buildInvitePost,
+    completeTrainingPhase,
     ensureThreadActive,
     findCadetEntry,
+    getCompletedTrainingPhaseCount,
+    getNextTrainingPhase,
+    getTrainingPhases,
+    hasPassedCto,
+    isAllPhasesCompleted,
     isCadetClosed,
     isPassedAndClosed,
+    normalizeTrainingEntry,
     parseInviteLog,
     postInvite,
     processInviteMessage,
     readState,
     refreshInviteLogs,
+    resetTrainingProgress,
     writeState
 };

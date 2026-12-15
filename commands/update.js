@@ -5,7 +5,13 @@ require('dotenv').config();
 
 const { getCommandRole, getGuildChannel } = require('../utils/guildConfig');
 const { syncInviteRecordsFromDatabase } = require('../utils/performanceLogs');
-const { buildInvitePost, isPassedAndClosed, isCadetClosed } = require('../utils/cadetRecords');
+const {
+    buildInvitePost,
+    hasPassedCto,
+    isAllPhasesCompleted,
+    isCadetClosed,
+    normalizeTrainingEntry
+} = require('../utils/cadetRecords');
 const { scheduleCtoCheck } = require('../utils/ctoMonitor');
 
 const ROOT = path.join(__dirname, '..');
@@ -105,18 +111,16 @@ function normalizeInviteLogs(file) {
             file.changed = true;
         }
 
-        if (isPassedAndClosed(entry) || isCadetClosed(entry)) {
-            for (const field of ['ctoDueAt', 'nextCtoPingAt']) {
+        if (normalizeTrainingEntry(entry)) {
+            file.changed = true;
+        }
+
+        if (hasPassedCto(entry) || isCadetClosed(entry)) {
+            for (const field of ['ctoDueAt', 'lastCtoPingAt', 'nextCtoPingAt']) {
                 if (Object.prototype.hasOwnProperty.call(entry, field)) {
                     delete entry[field];
                     file.changed = true;
                 }
-            }
-        } else if (entry.trainings.trim().toLowerCase() === 'done') {
-            const due = entry.ctoDueAt ? new Date(entry.ctoDueAt) : null;
-            if (!due || Number.isNaN(due.getTime())) {
-                entry.ctoDueAt = new Date(Date.now() + 2 * 60 * 1000).toISOString();
-                file.changed = true;
             }
         }
 
@@ -310,9 +314,8 @@ module.exports = {
 
             for (const entry of Object.values(state.processed)) {
                 if (!isRecord(entry) || !entry.messageId) continue;
-                const trainingsDone = typeof entry.trainings === 'string'
-                    && entry.trainings.trim().toLowerCase() === 'done';
-                if (!trainingsDone || isPassedAndClosed(entry) || !entry.ctoDueAt || !entry.threadId) continue;
+                if (!isAllPhasesCompleted(entry) || hasPassedCto(entry)
+                    || !entry.ctoDueAt || !entry.threadId) continue;
 
                 entry.guildId = entry.guildId || interaction.guildId;
                 scheduleCtoCheck(interaction.client, entry);

@@ -13,7 +13,8 @@ module.exports = {
                 {
                     name: 'Training Modules',
                     value: [
-                        '`/training` - Post a training completion review.',
+                        '`/training` - Log SAPA Field Training phases sequentially: 2.1.1 Garage Setup & Radio Discipline (10 min); 2.1.2 Routine Traffic Stop (10-55) & Friction (15 min); 2.1.3 Use of Force Continuum Drill (15 min); 2.1.4 Felony Arrest, Gunfight & Garage Processing (20 min). Phase 4 records the 2.1.5 Instructor Evaluation Scorecard as passed and activates the 12-hour CTO window.',
+                        'To log several phases in one session, choose the first incomplete `phase` and set `through_phase` to the final phase. Each phase is saved, and one scorecard notice shows completed phases as PASS and remaining phases as TO BE DONE. Add optional instructor notes if needed.',
                         '`/training-remove` - Undo a training completion and stop CTO notifications.',
                         '`/cto` - Post a CTO exam result and close passed records.',
                     ].join('\n')
@@ -32,6 +33,7 @@ module.exports = {
                     name: 'SAPA Command Role Commands',
                     value: [
                         '`/instructor add/remove/alias` - Manage instructor names and aliases used for performance tracking.',
+                        '`/cto-config` - Choose whether CTO exams require all four field training phases.',
                         '`/performance` - View invite and CTO pass totals by instructor.',
                         '`/blacklist add/remove/search` - Manage the blacklist and view logs for blacklisted users.',
                         '`/update` - Normalize bot JSON files, re-sync invite records, and verify setrank requests.',
@@ -41,13 +43,13 @@ module.exports = {
                 },
                 {
                     name: 'How It Works',
-                    value: 'Select a trainee by exact name when prompted, then provide the requested officer, rank, and result information. Results are posted to the trainee forum thread.'
+                    value: 'Select a trainee by exact name when prompted, then provide the requested officer, phase, and result information. Training records and progress are posted to the trainee forum thread.'
                 },
                 {
                     name: 'Need Access?',
                     value: [
                         'The **Training Officer** or **Command** role can use `/cadets`, `/cto`, `/fire`, `/resign`, `/reenlist`, `/training`, `/training-remove`, `/performance`, `/blacklist`, and `/strike`.',
-                        'The **Command** role is required for `/refreshlogs`, `/update`, and `/instructor`.',
+                        'The **Command** role is required for `/refreshlogs`, `/update`, `/instructor`, and `/cto-config`.',
                         'If you need access to either role, please contact a bot administrator.'
                     ].join('\n')
                 }
