@@ -1,28 +1,63 @@
 const { SlashCommandBuilder } = require('discord.js');
-const { getCommandRoles } = require('../utils/guildConfig');
 const {
     syncBlacklist,
     handleBlacklistButton
 } = require('../utils/blacklistApi');
-
-function hasBlacklistAccess(interaction) {
-    return getCommandRoles(interaction.guildId, 'training_officer')
-        .some(roleId => interaction.member?.roles?.cache?.has(roleId));
-}
+const {
+    setBlacklistSyncEnabled,
+    setBlacklistStartupEnabled
+} = require('../utils/commandPerms');
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('blacklist')
-        .setDescription('Refresh the automated faction blacklist'),
+        .setDescription('Manage and refresh the automated faction blacklist')
+        .addSubcommand(sub => sub
+            .setName('refresh')
+            .setDescription('Manually refresh the automated faction blacklist'))
+        .addSubcommand(sub => sub
+            .setName('toggle')
+            .setDescription('Enable or disable daily automated blacklist syncing')
+            .addBooleanOption(opt => opt
+                .setName('enabled')
+                .setDescription('True = daily auto-sync enabled, False = paused')
+                .setRequired(true)))
+        .addSubcommand(sub => sub
+            .setName('startup')
+            .setDescription('Enable or disable blacklist syncing on bot restart')
+            .addBooleanOption(opt => opt
+                .setName('enabled')
+                .setDescription('True = sync every restart, False = skip on restart')
+                .setRequired(true))),
 
     async execute(interaction) {
-        if (!hasBlacklistAccess(interaction)) {
+        const sub = interaction.options.getSubcommand();
+
+        if (sub === 'toggle') {
+            const enabled = interaction.options.getBoolean('enabled');
+            setBlacklistSyncEnabled(interaction.guildId, enabled);
+
             return interaction.reply({
-                content: 'You need the Training Officer or Command role to use `/blacklist`.',
+                content: enabled
+                    ? '🟢 Daily automated blacklist sync is now **ENABLED**.'
+                    : '🔴 Daily automated blacklist sync is now **DISABLED**.',
                 ephemeral: true
             });
         }
 
+        if (sub === 'startup') {
+            const enabled = interaction.options.getBoolean('enabled');
+            setBlacklistStartupEnabled(interaction.guildId, enabled);
+
+            return interaction.reply({
+                content: enabled
+                    ? '🟢 Blacklist **startup sync** (on every restart) is now **ENABLED**.'
+                    : '🔴 Blacklist **startup sync** is now **DISABLED** (will only run on scheduled daily checks if enabled).',
+                ephemeral: true
+            });
+        }
+
+        // sub === 'refresh'
         await interaction.deferReply({ ephemeral: true });
         try {
             const result = await syncBlacklist(interaction.client, interaction.guildId);

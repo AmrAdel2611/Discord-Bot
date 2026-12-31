@@ -9,10 +9,10 @@ const { randomBytes } = require('crypto');
 require('dotenv').config();
 
 const {
-    getCommandRoles,
     getCtoTrainingRequired,
     getGuildChannel
 } = require('../utils/guildConfig');
+const { hasCommandAccess } = require('../utils/commandPerms');
 const {
     buildInvitePost,
     ensureThreadActive,
@@ -313,21 +313,6 @@ module.exports = {
             .setRequired(false)),
 
     async execute(interaction) {
-        const roleIds = getCommandRoles(interaction.guildId, 'training_officer');
-        if (roleIds.length === 0) {
-            return interaction.reply({
-                content: 'The `/cto` command has not been configured for this server.',
-                ephemeral: true
-            });
-        }
-
-        if (!roleIds.some(roleId => interaction.member.roles.cache.has(roleId))) {
-            return interaction.reply({
-                content: 'You do not have the role required to use `/cto`.',
-                ephemeral: true
-            });
-        }
-
         const cadetName = interaction.options.getString('cadet_name').trim().toLowerCase();
         const toName = interaction.options.getString('to_name').trim();
         const coExaminerName = interaction.options.getString('co_examiner')?.trim();
@@ -446,10 +431,10 @@ module.exports = {
             });
         }
 
-        const roleIds = getCommandRoles(interaction.guildId, 'training_officer');
-        if (!roleIds.some(roleId => interaction.member.roles.cache.has(roleId))) {
+        const access = hasCommandAccess(interaction, 'cto');
+        if (!access.allowed) {
             return interaction.reply({
-                content: 'You no longer have the role required to use `/cto`.',
+                content: `❌ ${access.reason}`,
                 ephemeral: true
             });
         }
@@ -506,8 +491,7 @@ module.exports = {
     },
 
     async autocomplete(interaction) {
-        const roleIds = getCommandRoles(interaction.guildId, 'training_officer');
-        if (!roleIds.some(roleId => interaction.member.roles.cache.has(roleId))) {
+        if (!hasCommandAccess(interaction, interaction.commandName).allowed) {
             return interaction.respond([]);
         }
 

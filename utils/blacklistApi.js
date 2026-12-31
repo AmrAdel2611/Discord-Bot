@@ -10,7 +10,13 @@ const {
     SeparatorBuilder,
     TextDisplayBuilder
 } = require('discord.js');
-const { getCommandRoles, getGuildChannel } = require('./guildConfig');
+const { getGuildChannel } = require('./guildConfig');
+const {
+    hasCommandAccess,
+    isBlacklistSyncEnabled,
+    isBlacklistStartupEnabled
+} = require('./commandPerms');
+
 
 const statePath = path.join(__dirname, '..', 'blacklist_api_state.json');
 const legacyStatePath = path.join(__dirname, '..', 'blacklist_logs.json');
@@ -610,7 +616,6 @@ function buildAuditEmbed(log) {
     const date = Number.isFinite(timestamp)
         ? `<t:${Math.floor(timestamp / 1000)}:f>`
         : String(log.created_at || 'Unknown');
-    const details = log.details;
 
     return new EmbedBuilder()
         .setTitle('Blacklist Entry')
@@ -720,15 +725,11 @@ async function syncBlacklistUnlocked(client, guildId) {
     };
 }
 
-function hasBlacklistAccess(interaction) {
-    return getCommandRoles(interaction.guildId, 'training_officer')
-        .some(roleId => interaction.member?.roles?.cache?.has(roleId));
-}
-
 async function handleBlacklistButton(interaction) {
-    if (!hasBlacklistAccess(interaction)) {
+    const access = hasCommandAccess(interaction, 'blacklist');
+    if (!access.allowed) {
         return interaction.reply({
-            content: 'You need the Training Officer or Command role to view blacklist details.',
+            content: `❌ ${access.reason}`,
             ephemeral: true
         });
     }
@@ -770,13 +771,13 @@ async function handleBlacklistButton(interaction) {
             const date = Number.isFinite(timestamp)
                 ? `<t:${Math.floor(timestamp / 1000)}:F>`
                 : String(log.created_at || 'Unknown');
-            const detailFields = Object.entries(log.details).map(([name, value]) => ({
+            const detailFields = Object.entries(log.details).map(([name, val]) => ({
                 name: name.replace(/_/g, ' ').replace(/\b\w/g, character => character.toUpperCase()).slice(0, 256),
                 value: name === 'target_player_name'
                     ? String(playerName).slice(0, 1024)
-                    : typeof value === 'string'
-                        ? value.slice(0, 1024)
-                        : JSON.stringify(value).slice(0, 1024),
+                    : typeof val === 'string'
+                        ? val.slice(0, 1024)
+                        : JSON.stringify(val).slice(0, 1024),
                 inline: true
             }));
             const embed = new EmbedBuilder()
@@ -828,6 +829,16 @@ function scheduleDailyBlacklistSync(client) {
     const runForConfiguredGuilds = async (syncType) => {
         for (const guild of client.guilds.cache.values()) {
             if (!getGuildChannel(guild.id, 'blacklist')) continue;
+
+            const shouldRun = syncType === 'Startup'
+                ? isBlacklistStartupEnabled(guild.id)
+                : isBlacklistSyncEnabled(guild.id);
+
+            if (!shouldRun) {
+                console.log(`[Blacklist] ${syncType} sync skipped for guild ${guild.id} (disabled).`);
+                continue;
+            }
+
             try {
                 const result = await syncBlacklist(client, guild.id);
                 console.log(
@@ -857,6 +868,7 @@ function scheduleDailyBlacklistSync(client) {
     };
     scheduleNextRun();
 }
+
 
 module.exports = {
     syncBlacklist,

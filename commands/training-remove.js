@@ -1,5 +1,5 @@
 const { SlashCommandBuilder } = require('discord.js');
-const { getCommandRoles } = require('../utils/guildConfig');
+const { hasCommandAccess } = require('../utils/commandPerms');
 const {
     buildInvitePost,
     ensureThreadActive,
@@ -39,21 +39,6 @@ module.exports = {
             .setRequired(true)),
 
     async execute(interaction) {
-        const roleIds = getCommandRoles(interaction.guildId, 'training_officer');
-        if (roleIds.length === 0) {
-            return interaction.reply({
-                content: 'The `/training-remove` command has not been configured for this server.',
-                ephemeral: true
-            });
-        }
-
-        if (!roleIds.some(roleId => interaction.member.roles.cache.has(roleId))) {
-            return interaction.reply({
-                content: 'You do not have the role required to use `/training-remove`.',
-                ephemeral: true
-            });
-        }
-
         await interaction.deferReply({ ephemeral: true });
         const cadetName = interaction.options.getString('cadet_name').trim();
         const state = readState();
@@ -93,8 +78,7 @@ module.exports = {
     },
 
     async autocomplete(interaction) {
-        const roleIds = getCommandRoles(interaction.guildId, 'training_officer');
-        if (!roleIds.some(roleId => interaction.member.roles.cache.has(roleId))) {
+        if (!hasCommandAccess(interaction, interaction.commandName).allowed) {
             return interaction.respond([]);
         }
 

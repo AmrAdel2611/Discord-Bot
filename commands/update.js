@@ -295,14 +295,6 @@ module.exports = {
         .setDescription('Normalize bot JSON files and verify runtime records'),
 
     async execute(interaction) {
-        const roleId = getCommandRole(interaction.guildId, 'command');
-        if (!roleId) {
-            return interaction.reply({ content: 'The Command role has not been configured.', ephemeral: true });
-        }
-        if (!interaction.member.roles.cache.has(roleId)) {
-            return interaction.reply({ content: 'You do not have the required Command role.', ephemeral: true });
-        }
-
         await interaction.deferReply({ ephemeral: true });
 
         try {

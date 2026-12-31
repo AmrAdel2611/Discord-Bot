@@ -13,9 +13,9 @@ const {
     TextInputStyle
 } = require('discord.js');
 const {
-    getCommandRoles,
-    getTrainingOfficerRoleIds
-} = require('../utils/guildConfig');
+    getCommandConfig,
+    hasCommandAccess
+} = require('../utils/commandPerms');
 const {
     ensureThreadActive,
     findCadetEntry,
@@ -39,17 +39,16 @@ const {
     setStrikeApprovalRequestStatus
 } = require('../utils/strikeSys');
 
-const commandRolesType = 'training_officer';
 const visibleStrikeLimit = 5;
 const strikeRosterPageSize = 10;
 
 function hasStrikeAccess(interaction) {
-    return getCommandRoles(interaction.guildId, commandRolesType)
-        .some(roleId => interaction.member?.roles?.cache?.has(roleId));
+    return hasCommandAccess(interaction, 'strike').allowed;
 }
 
-function hasTrainingOfficerRole(interaction, roleIds) {
-    return roleIds.some(roleId => interaction.member?.roles?.cache?.has(roleId));
+function getAllowedStrikeRoleIds(guildId) {
+    const cfg = getCommandConfig(guildId, 'strike');
+    return Array.isArray(cfg?.allowedRoles) ? cfg.allowedRoles : [];
 }
 
 function getCommandRunnerName(interaction) {
@@ -832,10 +831,9 @@ async function handleApprovalButton(interaction, guildId, strikeId) {
         });
     }
 
-    const roleIds = getTrainingOfficerRoleIds(guildId);
-    if (roleIds.length === 0 || !hasTrainingOfficerRole(interaction, roleIds)) {
+    if (!hasStrikeAccess(interaction)) {
         return interaction.reply({
-            content: 'Only a configured Training Officer can approve this strike.',
+            content: 'Only an allowed Training Officer can approve this strike.',
             ephemeral: true
         });
     }
@@ -871,10 +869,9 @@ async function handleDenialButton(interaction, guildId, strikeId) {
         });
     }
 
-    const roleIds = getTrainingOfficerRoleIds(guildId);
-    if (roleIds.length === 0 || !hasTrainingOfficerRole(interaction, roleIds)) {
+    if (!hasStrikeAccess(interaction)) {
         return interaction.reply({
-            content: 'Only a configured Training Officer can deny this strike.',
+            content: 'Only an allowed Training Officer can deny this strike.',
             ephemeral: true
         });
     }
@@ -910,10 +907,9 @@ async function handleApprovalModal(interaction, guildId, strikeId, messageId) {
         });
     }
 
-    const roleIds = getTrainingOfficerRoleIds(guildId);
-    if (roleIds.length === 0 || !hasTrainingOfficerRole(interaction, roleIds)) {
+    if (!hasStrikeAccess(interaction)) {
         return interaction.reply({
-            content: 'Only a configured Training Officer can approve this strike.',
+            content: 'Only an allowed Training Officer can approve this strike.',
             ephemeral: true
         });
     }
@@ -1009,10 +1005,9 @@ async function handleDenialModal(interaction, guildId, strikeId, messageId) {
         });
     }
 
-    const roleIds = getTrainingOfficerRoleIds(guildId);
-    if (roleIds.length === 0 || !hasTrainingOfficerRole(interaction, roleIds)) {
+    if (!hasStrikeAccess(interaction)) {
         return interaction.reply({
-            content: 'Only a configured Training Officer can deny this strike.',
+            content: 'Only an allowed Training Officer can deny this strike.',
             ephemeral: true
         });
     }
@@ -1186,21 +1181,6 @@ module.exports = {
                 .setRequired(true))),
 
     async execute(interaction) {
-        const roleIds = getCommandRoles(interaction.guildId, commandRolesType);
-        if (roleIds.length === 0) {
-            return interaction.reply({
-                content: 'The `/strike` command is not configured for this server. Configure a Training Officer or Command role with `/setup`.',
-                ephemeral: true
-            });
-        }
-
-        if (!hasStrikeAccess(interaction)) {
-            return interaction.reply({
-                content: 'You need the Training Officer or Command role to use `/strike`.',
-                ephemeral: true
-            });
-        }
-
         const subcommand = interaction.options.getSubcommand();
         try {
             await interaction.deferReply(subcommand === 'roster'
@@ -1221,14 +1201,8 @@ module.exports = {
             }
 
             if (subcommand === 'add') {
-                const trainingOfficerRoleIds = getTrainingOfficerRoleIds(interaction.guildId)
+                const pingRoleIds = getAllowedStrikeRoleIds(interaction.guildId)
                     .filter(roleId => interaction.guild?.roles?.cache?.has(roleId));
-                if (trainingOfficerRoleIds.length === 0) {
-                    return replyWithPanel(
-                        interaction,
-                        'No valid Training Officer roles are configured. A bot owner must configure them with `/setup` before issuing strikes.'
-                    );
-                }
 
                 const cadetName = interaction.options.getString('cadet_name').trim();
                 const { entry, thread } = await getCadetThread(
@@ -1246,7 +1220,7 @@ module.exports = {
                 });
                 const approvalWarning = await postApprovalRequest(
                     thread,
-                    trainingOfficerRoleIds,
+                    pingRoleIds,
                     interaction.guildId,
                     entry.name,
                     strike
@@ -1379,14 +1353,6 @@ module.exports = {
 
         if (action === 'share') {
             return handleShareButton(interaction, buttonData[0]);
-        }
-
-        if (action === 'roster-page') {
-            return handleStrikeRosterPageButton(interaction, buttonData[0], buttonData[1]);
-        }
-
-        if (action === 'history') {
-            return handleStrikeRosterHistoryButton(interaction, buttonData[0], buttonData[1]);
         }
 
         if (action === 'roster-page') {

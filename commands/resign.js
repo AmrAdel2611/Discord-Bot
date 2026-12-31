@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { SlashCommandBuilder } = require('discord.js');
 
-const { getCommandRoles } = require('../utils/guildConfig');
+const { hasCommandAccess } = require('../utils/commandPerms');
 const { ensureThreadActive, findCadetEntry, isCadetClosed, isPassedAndClosed } = require('../utils/cadetRecords');
 const {
 	getInstructor,
@@ -71,21 +71,6 @@ module.exports = {
 			.setRequired(true)),
 
 	async execute(interaction) {
-		const roleIds = getCommandRoles(interaction.guildId, 'training_officer');
-		if (roleIds.length === 0) {
-			return interaction.reply({
-				content: 'The `/resign` command has not been configured for this server.',
-				ephemeral: true
-			});
-		}
-
-		if (!roleIds.some(roleId => interaction.member.roles.cache.has(roleId))) {
-			return interaction.reply({
-				content: 'You do not have the role required to use `/resign`.',
-				ephemeral: true
-			});
-		}
-
 		await interaction.deferReply({ ephemeral: true });
 
 		const targetName = interaction.options.getString('cadet_name').trim().toLowerCase();
@@ -120,8 +105,7 @@ module.exports = {
 	},
 
 	async autocomplete(interaction) {
-		const roleIds = getCommandRoles(interaction.guildId, 'training_officer');
-		if (!roleIds.some(roleId => interaction.member.roles.cache.has(roleId))) {
+		if (!hasCommandAccess(interaction, interaction.commandName).allowed) {
 			return interaction.respond([]);
 		}
 

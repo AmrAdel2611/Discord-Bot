@@ -1,62 +1,201 @@
-const { EmbedBuilder, SlashCommandBuilder } = require('discord.js');
+const {
+    ActionRowBuilder,
+    ButtonBuilder,
+    ButtonStyle,
+    ComponentType,
+    ContainerBuilder,
+    MessageFlags,
+    SeparatorBuilder,
+    SlashCommandBuilder,
+    TextDisplayBuilder
+} = require('discord.js');
+const {
+    getCommandConfig,
+    getGroups,
+    hasCommandAccess
+} = require('../utils/commandPerms');
+
+function getSubcommandsSummary(command) {
+    const json = command?.data?.toJSON?.();
+    if (!json?.options) return '';
+
+    const subs = json.options.filter(opt => opt.type === 1); // ApplicationCommandOptionType.Subcommand
+    if (subs.length === 0) return '';
+
+    return subs.map(s => `\`${s.name}\``).join(', ');
+}
+
+function buildCategories(interaction) {
+    const guildId = interaction.guildId;
+    const isOwner = interaction.user.id === process.env.BOT_OWNER_ID;
+    const groups = getGroups(guildId);
+    const allCommands = [...interaction.client.commands.values()]
+        .sort((a, b) => a.data.name.localeCompare(b.data.name));
+
+    const visibleCommands = new Map();
+    for (const cmd of allCommands) {
+        const name = cmd.data.name;
+        const access = hasCommandAccess(interaction, name);
+        if (isOwner || access.allowed) {
+            visibleCommands.set(name, {
+                cmd,
+                enabled: getCommandConfig(guildId, name).enabled === true
+            });
+        }
+    }
+
+    const categories = [];
+    const groupedNames = new Set();
+
+    for (const [groupName, cmdNames] of Object.entries(groups).sort((a, b) => a[0].localeCompare(b[0]))) {
+        const items = (cmdNames || [])
+            .filter(name => visibleCommands.has(name))
+            .map(name => {
+                groupedNames.add(name);
+                return visibleCommands.get(name);
+            });
+
+        if (items.length > 0) {
+            categories.push({ id: `grp:${groupName}`.slice(0, 80), label: groupName, items });
+        }
+    }
+
+    const ungrouped = [...visibleCommands.entries()]
+        .filter(([name]) => !groupedNames.has(name))
+        .map(([, val]) => val);
+
+    if (ungrouped.length > 0) {
+        categories.push({ id: 'grp:other', label: 'Other Commands', items: ungrouped });
+    }
+
+    return { categories, totalVisible: visibleCommands.size, isOwner };
+}
+
+function buildHelpContainer({ guildName, categories, selectedIndex, totalVisible, isOwner, disabled = false }) {
+    const container = new ContainerBuilder()
+        .setAccentColor(0x5865F2)
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                `# 📖 SAPA Bot — Command Guide\n` +
+                `Server: **${guildName}** • Showing **${totalVisible}** command${totalVisible === 1 ? '' : 's'} you can access` +
+                (isOwner ? ' *(Owner View)*' : '')
+            )
+        )
+        .addSeparatorComponents(new SeparatorBuilder().setDivider(true));
+
+    if (categories.length === 0) {
+        container.addTextDisplayComponents(
+            new TextDisplayBuilder().setContent('You currently do not have access to any enabled commands on this server.')
+        );
+        return container;
+    }
+
+    const active = categories[Math.max(0, Math.min(selectedIndex, categories.length - 1))];
+    const lines = active.items.map(({ cmd, enabled }) => {
+        const name = cmd.data.name;
+        const desc = cmd.data.description || 'No description';
+        const subs = getSubcommandsSummary(cmd);
+        const statusDot = isOwner ? (enabled ? '🟢 ' : '🔴 ') : '';
+        const subText = subs ? `\n  ↳ Subcommands: ${subs}` : '';
+        return `${statusDot}**\`/${name}\`** — ${desc}${subText}`;
+    });
+
+    container.addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(`### 📁 ${active.label}\n${lines.join('\n\n')}`)
+    );
+
+    if (categories.length > 1) {
+        container.addSeparatorComponents(new SeparatorBuilder().setDivider(true));
+
+        // Discord allows up to 5 buttons per row and 5 rows
+        for (let i = 0; i < categories.length && i < 25; i += 5) {
+            const row = new ActionRowBuilder();
+            for (const [offset, cat] of categories.slice(i, i + 5).entries()) {
+                const idx = i + offset;
+                row.addComponents(
+                    new ButtonBuilder()
+                        .setCustomId(`help_tab:${idx}`)
+                        .setLabel(cat.label.slice(0, 80))
+                        .setStyle(idx === selectedIndex ? ButtonStyle.Primary : ButtonStyle.Secondary)
+                        .setDisabled(disabled)
+                );
+            }
+            container.addActionRowComponents(row);
+        }
+    }
+
+    return container;
+}
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('help')
-        .setDescription('Learn how to use the San Andreas Police Academy bot'),
+        .setDescription('View available commands grouped by category'),
 
     async execute(interaction) {
-        const helpEmbed = new EmbedBuilder()
-            .setTitle('San Andreas Police Academy Bot')
-            .setDescription('Use these commands to manage trainee records and training logs.')
-            .addFields(
-                {
-                    name: 'Training Modules',
-                    value: [
-                        '`/training` - Log SAPA Field Training phases sequentially: 2.1.1 Garage Setup & Radio Discipline (10 min); 2.1.2 Routine Traffic Stop (10-55) & Friction (15 min); 2.1.3 Use of Force Continuum Drill (15 min); 2.1.4 Felony Arrest, Gunfight & Garage Processing (20 min). Phase 4 records the 2.1.5 Instructor Evaluation Scorecard as passed and activates the 12-hour CTO window.',
-                        'To log several phases in one session, choose the first incomplete `phase` and set `through_phase` to the final phase. Each phase is saved, and one scorecard notice shows completed phases as PASS and remaining phases as TO BE DONE. Add optional instructor notes if needed.',
-                        '`/training-remove` - Undo a training completion and stop CTO notifications.',
-                        '`/cto` - Post a CTO exam result and close passed records.',
-                    ].join('\n')
-                },
-                {
-                    name: 'Training Officer Commands',
-                    value: [
-                        '`/cadets edit` - Update a cadet record, name, PR, MAIN/ALT, or UCP.',
-                        '`/fire` - Post a disciplinary firing note in a cadet thread.',
-                        '`/resign` - Post a resignation notice and close the cadet thread.',
-                        '`/reenlist` - Post a reenlistment note in a cadet thread.',
-                        '`/strike add/list/roster/search/remove/clear` - Manage cadet strikes. New strikes need three Training Officer votes in the cadet thread; each denial vote requires a reason, and votes can be changed while pending.'
-                    ].join('\n')
-                },
-                {
-                    name: 'SAPA Command Role Commands',
-                    value: [
-                        '`/instructor add/remove/alias` - Manage instructor names and aliases used for performance tracking.',
-                        '`/cto-config` - Choose whether CTO exams require all four field training phases.',
-                        '`/performance` - View invite and CTO pass totals by instructor.',
-                        '`/blacklist add/remove/search` - Manage the blacklist and view logs for blacklisted users.',
-                        '`/update` - Normalize bot JSON files, re-sync invite records, and verify setrank requests.',
-                        '`/refreshlogs` - Manually import recent invite logs into the cadet forum. Please don\'t use this command unless you are sure there are OLD logs to import.'
+        const { categories, totalVisible, isOwner } = buildCategories(interaction);
+        let selectedIndex = 0;
 
-                    ].join('\n')
-                },
-                {
-                    name: 'How It Works',
-                    value: 'Select a trainee by exact name when prompted, then provide the requested officer, phase, and result information. Training records and progress are posted to the trainee forum thread.'
-                },
-                {
-                    name: 'Need Access?',
-                    value: [
-                        'The **Training Officer** or **Command** role can use `/cadets`, `/cto`, `/fire`, `/resign`, `/reenlist`, `/training`, `/training-remove`, `/performance`, `/blacklist`, and `/strike`.',
-                        'The **Command** role is required for `/refreshlogs`, `/update`, `/instructor`, and `/cto-config`.',
-                        'If you need access to either role, please contact a bot administrator.'
-                    ].join('\n')
-                }
-            )
-            .setColor(0x2f855a)
-            .setFooter({ text: 'San Andreas Police Academy' });
+        const container = buildHelpContainer({
+            guildName: interaction.guild?.name || 'Server',
+            categories,
+            selectedIndex,
+            totalVisible,
+            isOwner
+        });
 
-        return interaction.reply({ embeds: [helpEmbed], ephemeral: true });
+        await interaction.reply({
+            components: [container],
+            flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral
+        });
+
+        if (categories.length <= 1) return;
+
+        const message = await interaction.fetchReply();
+        const collector = message.createMessageComponentCollector({
+            componentType: ComponentType.Button,
+            time: 5 * 60 * 1000
+        });
+
+        collector.on('collect', async (btn) => {
+            if (btn.user.id !== interaction.user.id) {
+                return btn.reply({ content: 'Run `/help` yourself to browse commands.', ephemeral: true });
+            }
+
+            if (btn.customId.startsWith('help_tab:')) {
+                selectedIndex = Number(btn.customId.split(':')[1]) || 0;
+                const updated = buildHelpContainer({
+                    guildName: interaction.guild?.name || 'Server',
+                    categories,
+                    selectedIndex,
+                    totalVisible,
+                    isOwner
+                });
+
+                return btn.update({
+                    components: [updated],
+                    flags: MessageFlags.IsComponentsV2
+                });
+            }
+        });
+
+        collector.on('end', async () => {
+            try {
+                const expired = buildHelpContainer({
+                    guildName: interaction.guild?.name || 'Server',
+                    categories,
+                    selectedIndex,
+                    totalVisible,
+                    isOwner,
+                    disabled: true
+                });
+                await interaction.editReply({
+                    components: [expired],
+                    flags: MessageFlags.IsComponentsV2
+                });
+            } catch {
+                // Message may have been deleted or ephemeral expired
+            }
+        });
     }
 };

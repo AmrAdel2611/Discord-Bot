@@ -10,20 +10,6 @@ module.exports = {
         .setDescription('Import old invite logs into the cadet forum.'),
 
     async execute(interaction) {
-        const roleId = getCommandRole(interaction.guildId, 'command');
-        if (!roleId) {
-            return interaction.reply({
-                content: 'The Command role has not been configured for this server.',
-                ephemeral: true
-            });
-        }
-
-        if (!interaction.member.roles.cache.has(roleId)) {
-            return interaction.reply({
-                content: 'You do not have the role required to use `/refreshlogs`.',
-                ephemeral: true
-            });
-        }
 
         try {
             return await refreshInviteLogs(interaction);

@@ -14,8 +14,138 @@
     },
     "commands": {
       "cto": {
-        "training_required": true
+        "training_required": true,
+        "enabled": true,
+        "allowedRoles": [
+          "1548698409328836618",
+          "1552375794494341130"
+        ],
+        "deniedRoles": []
+      },
+      "blacklist": {
+        "enabled": true,
+        "allowedRoles": [
+          "1552375794494341130"
+        ],
+        "deniedRoles": [],
+        "requiredPerms": [],
+        "bypassAdmin": true,
+        "syncEnabled": false,
+        "startupSync": false
+      },
+      "cadets": {
+        "enabled": true,
+        "allowedRoles": [
+          "1548698409328836618",
+          "1552375794494341130"
+        ],
+        "deniedRoles": [],
+        "requiredPerms": []
+      },
+      "help": {
+        "enabled": true,
+        "allowedRoles": [
+          "1548698409328836618",
+          "1552375794494341130"
+        ],
+        "deniedRoles": [],
+        "requiredPerms": []
+      },
+      "listcadets": {
+        "enabled": true,
+        "allowedRoles": [
+          "1548698409328836618",
+          "1552375794494341130"
+        ],
+        "deniedRoles": [],
+        "requiredPerms": []
+      },
+      "reenlist": {
+        "enabled": true,
+        "allowedRoles": [
+          "1548698409328836618",
+          "1552375794494341130"
+        ],
+        "deniedRoles": [],
+        "requiredPerms": []
+      },
+      "resign": {
+        "enabled": true,
+        "allowedRoles": [
+          "1548698409328836618",
+          "1552375794494341130"
+        ],
+        "deniedRoles": [],
+        "requiredPerms": []
+      },
+      "strike": {
+        "enabled": true,
+        "allowedRoles": [
+          "1548698409328836618",
+          "1552375794494341130"
+        ],
+        "deniedRoles": [],
+        "requiredPerms": []
+      },
+      "training": {
+        "enabled": true,
+        "allowedRoles": [
+          "1548698409328836618",
+          "1552375794494341130"
+        ],
+        "deniedRoles": [],
+        "requiredPerms": []
+      },
+      "cto-config": {
+        "enabled": true,
+        "allowedRoles": [
+          "1552375794494341130"
+        ],
+        "deniedRoles": [],
+        "requiredPerms": []
+      },
+      "instructor": {
+        "enabled": true,
+        "allowedRoles": [
+          "1552375794494341130"
+        ],
+        "deniedRoles": [],
+        "requiredPerms": []
+      },
+      "performance": {
+        "enabled": true,
+        "allowedRoles": [
+          "1552375794494341130"
+        ],
+        "deniedRoles": [],
+        "requiredPerms": []
+      },
+      "roster": {
+        "enabled": true,
+        "allowedRoles": [
+          "1552375794494341130"
+        ],
+        "deniedRoles": [],
+        "requiredPerms": []
       }
+    },
+    "groups": {
+      "Instructor Commands": [
+        "cadets",
+        "cto",
+        "help",
+        "listcadets",
+        "reenlist",
+        "resign",
+        "strike",
+        "training"
+      ],
+      "SAPA Command Team": [
+        "blacklist",
+        "cto-config",
+        "instructor",
+        "roster"
+      ]
     }
   }
 }

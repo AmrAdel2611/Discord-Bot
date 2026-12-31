@@ -1,155 +1,90 @@
-const { ChannelType, SlashCommandBuilder } = require('discord.js');
-require('dotenv').config();
+const { SlashCommandBuilder, PermissionFlagsBits, ChannelType, EmbedBuilder } = require('discord.js');
+const fs = require('fs');
+const path = require('path');
 
-const { addRoles, setGuildChannels, setRole } = require('../utils/guildConfig');
-
-const trainingOfficerCommands = [
-    'cadets',
-    'cto',
-    'fire',
-    'reenlist',
-    'strike',
-    'training',
-    'training-remove',
-    'performance'
+const GUILDS_PATH = path.join(__dirname, '../guilds.json');
+const CHANNEL_KEYS = [
+    { name: 'Blacklist Logs', value: 'blacklist' },
+    { name: 'Forum', value: 'forum' },
+    { name: 'Set Rank Logs', value: 'setrank' },
+    { name: 'Invite Logs', value: 'inviteLogs' },
+    { name: 'Blacklist Audit', value: 'blacklistAudit' },
+    { name: 'Strike Approvals', value: 'strikeApprovals' }
 ];
+
+function loadGuilds() {
+    if (!fs.existsSync(GUILDS_PATH)) return {};
+    return JSON.parse(fs.readFileSync(GUILDS_PATH, 'utf8'));
+}
+
+function saveGuilds(data) {
+    fs.writeFileSync(GUILDS_PATH, JSON.stringify(data, null, 2), 'utf8');
+}
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('setup')
-        .setDescription('Configure the bot roles and channels in this server')
-        .addStringOption(option => option
-            .setName('role_type')
-            .setDescription('The role type to configure')
-            .setRequired(false)
-            .addChoices(
-                { name: 'Training Officer Role', value: 'training_officer' },
-                { name: 'Command Role', value: 'command' }
-                ))
-        .addRoleOption(option => option
-            .setName('role')
-            .setDescription('The role allowed to use the command')
-            .setRequired(false))
-        .addRoleOption(option => option
-            .setName('role_2')
-            .setDescription('Additional Training Officer role'))
-        .addRoleOption(option => option
-            .setName('role_3')
-            .setDescription('Additional Training Officer role'))
-        .addRoleOption(option => option
-            .setName('role_4')
-            .setDescription('Additional Training Officer role'))
-        .addRoleOption(option => option
-            .setName('role_5')
-            .setDescription('Additional Training Officer role'))
-        .addChannelOption(option => option
-            .setName('forum_channel')
-            .setDescription('Forum channel used for cadet records')
-            .addChannelTypes(ChannelType.GuildForum)
-            .setRequired(false))
-        .addChannelOption(option => option
-            .setName('setrank_request_channel')
-            .setDescription('Text channel for automatic setrank requests')
-            .addChannelTypes(ChannelType.GuildText)
-            .setRequired(false))
-        .addChannelOption(option => option
-            .setName('invite_logs_channel')
-            .setDescription('Text channel containing invite logs')
-            .addChannelTypes(ChannelType.GuildText)
-            .setRequired(false))
-        .addChannelOption(option => option
-            .setName('blacklist_channel')
-            .setDescription('Text channel for blacklist logs')
-            .addChannelTypes(ChannelType.GuildText)
-            .setRequired(false))
-        .addChannelOption(option => option
-            .setName('blacklist_audit_channel')
-            .setDescription('Text channel for individual blacklist add/remove audit entries')
-            .addChannelTypes(ChannelType.GuildText)
-            .setRequired(false)),
+        .setDescription('Configure server channels (no roles)')
+        .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+        .addSubcommand(sub =>
+            sub.setName('set-channel')
+                .setDescription('Set a channel for a bot feature')
+                .addStringOption(opt =>
+                    opt.setName('type')
+                        .setDescription('Which channel slot to configure')
+                        .setRequired(true)
+                        .addChoices(...CHANNEL_KEYS)
+                )
+                .addChannelOption(opt =>
+                    opt.setName('channel')
+                        .setDescription('The channel to assign')
+                        .setRequired(true)
+                        .addChannelTypes(
+                            ChannelType.GuildText,
+                            ChannelType.GuildForum,
+                            ChannelType.GuildAnnouncement
+                        )
+                )
+        )
+        .addSubcommand(sub =>
+            sub.setName('view')
+                .setDescription('View all configured channels for this server')
+        ),
 
     async execute(interaction) {
-        if (!interaction.inGuild()) {
+        const sub = interaction.options.getSubcommand();
+        const guilds = loadGuilds();
+        if (!guilds[interaction.guildId]) {
+            guilds[interaction.guildId] = { roles: {}, channels: {}, commands: {} };
+        }
+        const cfg = guilds[interaction.guildId];
+        cfg.channels = cfg.channels || {};
+
+        if (sub === 'set-channel') {
+            const type = interaction.options.getString('type');
+            const channel = interaction.options.getChannel('channel');
+
+            cfg.channels[type] = channel.id;
+            saveGuilds(guilds);
+
             return interaction.reply({
-                content: 'This command can only be used within a server.',
+                content: `✅ Set **${type}** channel to <#${channel.id}>.`,
                 ephemeral: true
             });
         }
 
-        if (interaction.user.id !== process.env.BOT_OWNER_ID) {
-            return interaction.reply({
-                content: 'Only the bot owner can use this command.',
-                ephemeral: true
-            });
+        if (sub === 'view') {
+            const fields = CHANNEL_KEYS.map(item => ({
+                name: item.name,
+                value: cfg.channels[item.value] ? `<#${cfg.channels[item.value]}>` : 'Not set',
+                inline: true
+            }));
+
+            const embed = new EmbedBuilder()
+                .setTitle('Configured Server Channels')
+                .addFields(fields);
+
+            return interaction.reply({ embeds: [embed], ephemeral: true });
         }
-
-        const roleType = interaction.options.getString('role_type');
-        const role = interaction.options.getRole('role');
-        const forumChannel = interaction.options.getChannel('forum_channel');
-        const setrankChannel = interaction.options.getChannel('setrank_request_channel');
-        const inviteLogsChannel = interaction.options.getChannel('invite_logs_channel');
-        const blacklistChannel = interaction.options.getChannel('blacklist_channel');
-        const blacklistAuditChannel = interaction.options.getChannel('blacklist_audit_channel');
-        const additionalRoles = ['role_2', 'role_3', 'role_4', 'role_5']
-            .map(optionName => interaction.options.getRole(optionName))
-            .filter(Boolean);
-
-        if (roleType !== 'training_officer' && additionalRoles.length > 0) {
-            return interaction.reply({
-                content: 'Additional roles can only be configured for the Training Officer role type.',
-                ephemeral: true
-            });
-        }
-
-        const configuredRoles = [role, ...additionalRoles].filter(Boolean);
-        if (!roleType && configuredRoles.length > 0) {
-            return interaction.reply({
-                content: 'Select a role type when configuring roles.',
-                ephemeral: true
-            });
-        }
-
-        if (roleType === 'training_officer') {
-            if (configuredRoles.length > 0) {
-                addRoles(interaction.guildId, 'TrainingOfficer', configuredRoles.map(configuredRole => configuredRole.id));
-            }
-        } else if (roleType === 'command') {
-            if (role) {
-                setRole(interaction.guildId, 'Command', role.id);
-            }
-        }
-
-        setGuildChannels(interaction.guildId, {
-            forum: forumChannel?.id,
-            setrank: setrankChannel?.id,
-            inviteLogs: inviteLogsChannel?.id,
-            blacklist: blacklistChannel?.id,
-            blacklistAudit: blacklistAuditChannel?.id
-        });
-
-        const configuredChannels = [
-            forumChannel && `forum: <#${forumChannel.id}>`,
-            setrankChannel && `setrank: <#${setrankChannel.id}>`,
-            inviteLogsChannel && `invite logs: <#${inviteLogsChannel.id}>`,
-            blacklistChannel && `blacklist: <#${blacklistChannel.id}>`,
-            blacklistAuditChannel && `blacklist audit logs: <#${blacklistAuditChannel.id}>`
-        ].filter(Boolean);
-        return interaction.reply({
-            content: [
-                roleType === 'training_officer'
-                    ? configuredRoles.length > 0
-                        ? `Added ${configuredRoles.map(configuredRole => `**${configuredRole.name}**`).join(', ')} as Training Officer role${configuredRoles.length === 1 ? '' : 's'} for **/${trainingOfficerCommands.join('**, **/') }**.`
-                        : 'No Training Officer roles were changed.'
-                    : roleType === 'command'
-                        ? role
-                            ? `Configured the **${role.name}** as the Command role for **/refreshlogs**, **/update**, and **/instructor**.`
-                            : 'No Command role was changed.'
-                        : 'No role settings were changed.',
-                configuredChannels.length > 0
-                    ? `Configured channels: ${configuredChannels.join(', ')}.`
-                    : 'No channel settings were changed.'
-            ].join('\n'),
-            ephemeral: true
-        });
     }
 };

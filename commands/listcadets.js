@@ -1,5 +1,4 @@
 const { SlashCommandBuilder, ComponentType, MessageFlags } = require('discord.js');
-const { getCommandRole } = require('../utils/guildConfig');
 const {
   loadCadets,
   fetchFactionMembersMap,
@@ -14,22 +13,6 @@ module.exports = {
     .setDescription('View interactive cadet activity status (Components V2)'),
 
   async execute(interaction) {
-    // 0. Role check
-    const roleId = getCommandRole(interaction.guildId, 'training_officer');
-    if (!roleId) {
-      return interaction.reply({
-        content: 'The `/listcadets` command has not been configured for this server.',
-        ephemeral: true
-      });
-    }
-
-    if (!interaction.member.roles.cache.has(roleId)) {
-      return interaction.reply({
-        content: 'You do not have the role required to use `/listcadets`.',
-        ephemeral: true
-      });
-    }
-
     await interaction.deferReply();
 
     try {

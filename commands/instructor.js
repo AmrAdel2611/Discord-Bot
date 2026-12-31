@@ -1,5 +1,5 @@
 const { SlashCommandBuilder } = require('discord.js');
-const { getCommandRole } = require('../utils/guildConfig');
+const { hasCommandAccess } = require('../utils/commandPerms');
 const {
     addInstructor,
     getInstructorChoices,
@@ -40,21 +40,6 @@ module.exports = {
                 .setRequired(true))),
 
     async execute(interaction) {
-        const roleId = getCommandRole(interaction.guildId, 'command');
-        if (!roleId) {
-            return interaction.reply({
-                content: 'The Command role has not been configured for this server.',
-                ephemeral: true
-            });
-        }
-
-        if (!interaction.member.roles.cache.has(roleId)) {
-            return interaction.reply({
-                content: 'You do not have the role required to use `/instructor`.',
-                ephemeral: true
-            });
-        }
-
         const name = interaction.options.getString('ig_name').trim();
         const newName = interaction.options.getString('new_name')?.trim();
         const subcommand = interaction.options.getSubcommand();
@@ -91,8 +76,7 @@ module.exports = {
     },
 
     async autocomplete(interaction) {
-        const roleId = getCommandRole(interaction.guildId, 'command');
-        if (!roleId || !interaction.member.roles.cache.has(roleId)) {
+        if (!hasCommandAccess(interaction, interaction.commandName).allowed) {
             return interaction.respond([]);
         }
 

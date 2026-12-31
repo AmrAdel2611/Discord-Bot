@@ -1,5 +1,4 @@
 const { SlashCommandBuilder, ChannelType } = require('discord.js');
-const { getCommandRole } = require('../utils/guildConfig');
 const { readState, isCadetClosed } = require('../utils/cadetRecords');
 const {
     setGuildDetectorConfig,
@@ -62,22 +61,6 @@ module.exports = {
         ),
 
     async execute(interaction) {
-        // Strictly require the configured "command" role only
-        const roleId = getCommandRole(interaction.guildId, 'command');
-        if (!roleId) {
-            return interaction.reply({
-                content: 'The `/detector` command role has not been configured for this server.',
-                ephemeral: true
-            });
-        }
-
-        if (!interaction.member.roles.cache.has(roleId)) {
-            return interaction.reply({
-                content: 'You do not have the required command role to use `/detector`.',
-                ephemeral: true
-            });
-        }
-
         const sub = interaction.options.getSubcommand();
 
         if (sub === 'setup') {

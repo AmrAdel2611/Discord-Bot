@@ -1,5 +1,5 @@
 const { SlashCommandBuilder } = require('discord.js');
-const { getCommandRoles } = require('../utils/guildConfig');
+const { hasCommandAccess } = require('../utils/commandPerms');
 const {
     buildInvitePost,
     completeTrainingPhase,
@@ -173,21 +173,6 @@ module.exports = {
             .setRequired(false)),
 
     async execute(interaction) {
-        const roleIds = getCommandRoles(interaction.guildId, 'training_officer');
-        if (roleIds.length === 0) {
-            return interaction.reply({
-                content: 'The `/training` command has not been configured for this server.',
-                ephemeral: true
-            });
-        }
-
-        if (!roleIds.some(roleId => interaction.member.roles.cache.has(roleId))) {
-            return interaction.reply({
-                content: 'You do not have the role required to use `/training`.',
-                ephemeral: true
-            });
-        }
-
         await interaction.deferReply({ ephemeral: true });
         const cadetName = interaction.options.getString('cadet_name').trim().toLowerCase();
         const toName = interaction.options.getString('to_name').trim();
@@ -287,8 +272,7 @@ module.exports = {
     },
 
     async autocomplete(interaction) {
-        const roleIds = getCommandRoles(interaction.guildId, 'training_officer');
-        if (!roleIds.some(roleId => interaction.member.roles.cache.has(roleId))) {
+        if (!hasCommandAccess(interaction, interaction.commandName).allowed) {
             return interaction.respond([]);
         }
 

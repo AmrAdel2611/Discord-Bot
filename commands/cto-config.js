@@ -1,6 +1,5 @@
 const { SlashCommandBuilder } = require('discord.js');
 const {
-    getCommandRole,
     getCtoTrainingRequired,
     setCtoTrainingRequired
 } = require('../utils/guildConfig');
@@ -15,21 +14,6 @@ module.exports = {
             .setRequired(false)),
 
     async execute(interaction) {
-        const roleId = getCommandRole(interaction.guildId, 'command');
-        if (!roleId) {
-            return interaction.reply({
-                content: 'The Command role has not been configured for this server.',
-                ephemeral: true
-            });
-        }
-
-        if (!interaction.member.roles.cache.has(roleId)) {
-            return interaction.reply({
-                content: 'You need the Command role to change CTO training requirements.',
-                ephemeral: true
-            });
-        }
-
         const required = interaction.options.getBoolean('require_training');
         if (required === null) {
             return interaction.reply({

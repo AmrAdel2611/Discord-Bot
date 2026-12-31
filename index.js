@@ -4,6 +4,7 @@ const fs = require('fs');
 const { scheduleDailyBlacklistSync } = require('./utils/blacklistApi');
 const { scheduleCtoMonitoring } = require('./utils/ctoMonitor');
 const { handleDetectorButton, handleDetectorPlayerIdInteraction } = require('./utils/detectorSys');
+const { hasCommandAccess } = require('./utils/commandPerms');
 
 const client = new Client({
     intents: [
@@ -59,6 +60,15 @@ client.on('interactionCreate', async interaction => {
         return;
     }
 
+    if (interaction.isAnySelectMenu()) {
+        const commandName = interaction.customId.split(':')[0];
+        const command = client.commands.get(commandName);
+        if (command?.handleSelectMenu) {
+            await command.handleSelectMenu(interaction);
+        }
+        return;
+    }
+
     if (interaction.isModalSubmit()) {
         const commandName = interaction.customId.split(':')[0];
         const command = client.commands.get(commandName);
@@ -87,6 +97,11 @@ client.on('interactionCreate', async interaction => {
     if (!command) {
         console.log(`⚠️ Command not found: ${interaction.commandName}`);
         return interaction.reply({ content: "Command not recognized!", ephemeral: true });
+    }
+
+    const access = hasCommandAccess(interaction, command.data.name);
+    if (!access.allowed) {
+        return interaction.reply({ content: `❌ ${access.reason}`, ephemeral: true });
     }
 
     try {
