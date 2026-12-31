@@ -11,7 +11,7 @@ module.exports = {
         .setDescription('Configure whether CTO exams require completed field training')
         .addBooleanOption(option => option
             .setName('require_training')
-            .setDescription('Require all four field training phases before a CTO exam')
+            .setDescription('Require all four training phases and the 12-hour cooldown before a CTO exam')
             .setRequired(false)),
 
     async execute(interaction) {
@@ -33,16 +33,16 @@ module.exports = {
         const required = interaction.options.getBoolean('require_training');
         if (required === null) {
             return interaction.reply({
-                content: `CTO training requirement is currently **${getCtoTrainingRequired(interaction.guildId) ? 'ON' : 'OFF'}**. Use \`/cto-config require_training:true\` to require all four phases or \`false\` to allow CTO exams at any time.`,
+                content: `CTO strict requirements are currently **${getCtoTrainingRequired(interaction.guildId) ? 'ON' : 'OFF'}**. Use \`/cto-config require_training:true\` to require all four phases and the cooldown, or \`false\` to allow CTO exams at any time.`,
                 ephemeral: true
             });
         }
 
         setCtoTrainingRequired(interaction.guildId, required);
         return interaction.reply({
-            content: required
-                ? 'CTO training requirement is now **ON**. Cadets must complete all four field training phases before starting a CTO exam.'
-                : 'CTO training requirement is now **OFF**. Cadets can take a CTO exam at any time.',
+            content: required === false
+                ? 'CTO strict requirements are now **OFF**. Cadets can attempt a CTO exam at any time.'
+                : 'CTO strict requirements are now **ON**. Cadets must complete all four field training phases and wait 12 hours before attempting a CTO exam.',
             ephemeral: true
         });
     }

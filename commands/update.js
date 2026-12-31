@@ -116,7 +116,7 @@ function normalizeInviteLogs(file) {
         }
 
         if (hasPassedCto(entry) || isCadetClosed(entry)) {
-            for (const field of ['ctoDueAt', 'lastCtoPingAt', 'nextCtoPingAt']) {
+            for (const field of ['ctoEligibleAt', 'ctoDueAt', 'lastCtoPingAt', 'nextCtoPingAt']) {
                 if (Object.prototype.hasOwnProperty.call(entry, field)) {
                     delete entry[field];
                     file.changed = true;
@@ -315,7 +315,7 @@ module.exports = {
             for (const entry of Object.values(state.processed)) {
                 if (!isRecord(entry) || !entry.messageId) continue;
                 if (!isAllPhasesCompleted(entry) || hasPassedCto(entry)
-                    || !entry.ctoDueAt || !entry.threadId) continue;
+                    || !(entry.ctoEligibleAt || entry.ctoDueAt) || !entry.threadId) continue;
 
                 entry.guildId = entry.guildId || interaction.guildId;
                 scheduleCtoCheck(interaction.client, entry);

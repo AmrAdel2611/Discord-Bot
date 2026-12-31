@@ -3,43 +3,126 @@ require('dotenv').config();
 
 const { getCommandRoles } = require('../utils/guildConfig');
 const { readState: readCadetState } = require('../utils/cadetRecords');
-const { syncInviteRecords } = require('../utils/performanceLogs');
+const {
+    resolveInstructorName,
+    syncInviteRecords
+} = require('../utils/performanceLogs');
 
-function buildPerformanceReport(state) {
+function getInstructorNames(value, legacyValue) {
+    if (Array.isArray(value)) {
+        return value.filter(name => typeof name === 'string' && name.trim());
+    }
+    if (typeof value === 'string' && value.trim()) {
+        return [value];
+    }
+    return typeof legacyValue === 'string' && legacyValue.trim() ? [legacyValue] : [];
+}
+
+function buildPerformanceReport(state, cadetEntries) {
     const officers = new Map();
+    const getOfficer = name => {
+        const canonicalName = resolveInstructorName(name, state);
+        if (!canonicalName) return null;
+        const key = canonicalName.toLowerCase();
+        if (!officers.has(key)) {
+            officers.set(key, {
+                name: canonicalName,
+                invites: 0,
+                fieldTrainings: 0,
+                phaseCounts: [0, 0, 0, 0],
+                ctoExams: 0,
+                ctoPasses: 0,
+                ctoFails: 0
+            });
+        }
+        return officers.get(key);
+    };
 
     for (const instructor of state.instructors) {
-        officers.set(instructor.toLowerCase(), {
-            name: instructor,
-            invites: 0,
-            ctoPasses: 0
-        });
+        getOfficer(instructor);
     }
 
     for (const event of state.events) {
-        if (!event.instructor) {
-            continue;
-        }
-
-        const officer = officers.get(event.instructor.trim().toLowerCase());
-        if (!officer) {
-            continue;
-        }
+        const officer = getOfficer(event.instructor);
+        if (!officer) continue;
 
         if (event.type === 'invite') {
             officer.invites += 1;
+        } else if (event.type === 'cto') {
+            officer.ctoExams += 1;
+            if (String(event.result).toLowerCase() === 'passed') {
+                officer.ctoPasses += 1;
+            } else if (String(event.result).toLowerCase() === 'failed') {
+                officer.ctoFails += 1;
+            }
+        }
+    }
+
+    for (const entry of cadetEntries) {
+        const phases = entry.trainingPhases && typeof entry.trainingPhases === 'object'
+            ? entry.trainingPhases
+            : {};
+
+        for (let index = 0; index < 4; index += 1) {
+            const phase = phases[String(index + 1)];
+            if (phase && phase.completed !== true) continue;
+            if (!phase && entry.trainingCompleted !== true) continue;
+
+            const names = getInstructorNames(
+                phase?.instructorNames,
+                phase?.instructorName || phase?.instructorId
+            );
+            if (names.length === 0) {
+                names.push(...getInstructorNames(
+                    entry.instructorNames,
+                    entry.instructorName || entry.instructorId || entry.instructor
+                ));
+            }
+
+            for (const name of new Set(names)) {
+                const officer = getOfficer(name);
+                if (!officer) continue;
+                officer.fieldTrainings += 1;
+                officer.phaseCounts[index] += 1;
+            }
         }
 
-        if (event.type === 'cto' && event.result === 'Passed') {
-            officer.ctoPasses += 1;
+        const hasCtoResult = typeof entry.ctoResult === 'string'
+            || typeof entry.ctoExam === 'string' && !/^tbd$/i.test(entry.ctoExam)
+            || entry.ctoPassed === true
+            || entry.ctoPassed === false;
+        const hasRecordedCtoEvent = entry.messageId && state.events.some(event =>
+            event.type === 'cto' && String(event.id).startsWith(`cto:${entry.messageId}:`)
+        );
+        if (hasCtoResult && !hasRecordedCtoEvent) {
+            const names = getInstructorNames(
+                entry.examinerNames,
+                entry.examinerName || entry.examinerId || entry.ctoExaminer || entry.ctoOfficer
+            );
+            const result = String(entry.ctoResult || entry.ctoExam || '').toLowerCase();
+            const passed = result.startsWith('passed') || entry.ctoPassed === true;
+            for (const name of new Set(names)) {
+                const officer = getOfficer(name);
+                if (!officer) continue;
+                officer.ctoExams += 1;
+                if (passed) {
+                    officer.ctoPasses += 1;
+                } else {
+                    officer.ctoFails += 1;
+                }
+            }
         }
     }
 
     return [...officers.values()]
-        .sort((left, right) => right.invites - left.invites || right.ctoPasses - left.ctoPasses || left.name.localeCompare(right.name));
+        .sort((left, right) =>
+            right.fieldTrainings + right.ctoExams - left.fieldTrainings - left.ctoExams
+            || right.invites - left.invites
+            || left.name.localeCompare(right.name));
 }
 
 module.exports = {
+    buildPerformanceReport,
     data: new SlashCommandBuilder()
         .setName('performance')
         .setDescription('View performance information of all Training Officers.'),
@@ -61,8 +144,9 @@ module.exports = {
         }
 
         const cadetState = readCadetState();
-        const performanceState = syncInviteRecords(Object.values(cadetState.processed));
-        const officers = buildPerformanceReport(performanceState);
+        const entries = Object.values(cadetState.processed);
+        const performanceState = syncInviteRecords(entries);
+        const officers = buildPerformanceReport(performanceState, entries);
 
         if (officers.length === 0) {
             return interaction.reply({
@@ -80,7 +164,13 @@ module.exports = {
                 .setColor(0x3498db)
                 .addFields(officers.slice(index, index + 25).map(officer => ({
                     name: officer.name,
-                    value: `Invites: **${officer.invites}**\nCTO passes: **${officer.ctoPasses}**`,
+                    value: [
+                        `Field Trainings Conducted: **${officer.fieldTrainings} phases**`,
+                        `Phase breakdown: P1 ${officer.phaseCounts[0]} • P2 ${officer.phaseCounts[1]} • P3 ${officer.phaseCounts[2]} • P4 ${officer.phaseCounts[3]}`,
+                        `CTO Exams Conducted: **${officer.ctoExams}** (Pass: ${officer.ctoPasses} / Fail: ${officer.ctoFails})`,
+                        `Total Combined Activity: **${officer.fieldTrainings + officer.ctoExams}**`,
+                        `Invites: ${officer.invites}`
+                    ].join('\n'),
                     inline: true
                 })));
 

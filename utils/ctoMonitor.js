@@ -38,19 +38,20 @@ function cancelCtoCheck(entry) {
 function scheduleCtoCheck(client, entry) {
     const key = entry.threadId || normalizeName(entry.name);
     if (!key) return;
-    if (!entry.ctoDueAt || !isAllPhasesCompleted(entry) || hasPassedCto(entry)) {
+    const ctoEligibleAt = entry.ctoEligibleAt || entry.ctoDueAt;
+    if (!ctoEligibleAt || !isAllPhasesCompleted(entry) || hasPassedCto(entry)) {
         cancelCtoCheck(entry);
         return;
     }
 
     const now = Date.now();
-    const dueAt = new Date(entry.ctoDueAt).getTime();
+    const eligibleAt = new Date(ctoEligibleAt).getTime();
     const lastPingAt = entry.lastCtoPingAt ? new Date(entry.lastCtoPingAt).getTime() : null;
 
-    let targetAt = Number.isNaN(dueAt) ? null : dueAt;
+    let targetAt = Number.isNaN(eligibleAt) ? null : eligibleAt;
     if (lastPingAt && !Number.isNaN(lastPingAt)) {
         const nextPingAt = lastPingAt + PING_COOLDOWN_MS;
-        if (nextPingAt > targetAt) targetAt = nextPingAt;
+        if (targetAt !== null && nextPingAt > targetAt) targetAt = nextPingAt;
     }
 
     if (!targetAt || targetAt <= now) return;
@@ -87,11 +88,12 @@ async function checkCtoMembers(client, now = new Date()) {
     let changed = false;
 
     for (const entry of Object.values(state.processed || {})) {
-        if (!entry.name || !entry.ctoDueAt
+        const ctoEligibleAt = entry.ctoEligibleAt || entry.ctoDueAt;
+        if (!entry.name || !ctoEligibleAt
             || !isAllPhasesCompleted(entry) || hasPassedCto(entry)) continue;
 
-        const dueAt = new Date(entry.ctoDueAt);
-        if (Number.isNaN(dueAt.getTime()) || dueAt.getTime() > now.getTime()) continue;
+        const eligibleAt = new Date(ctoEligibleAt);
+        if (Number.isNaN(eligibleAt.getTime()) || eligibleAt.getTime() > now.getTime()) continue;
 
         const member = onlineMembers.get(normalizeName(entry.name));
         if (!member) continue;
@@ -129,7 +131,9 @@ async function checkCtoMembers(client, now = new Date()) {
             if (namedRole) rolePing = `<@&${namedRole.id}> `;
         }
 
-        await target.send({ content: `${rolePing}Hey! Cadet ${entry.name} is in-game and has a CTO due!` });
+        await target.send({
+            content: `${rolePing}The 12-hour post-training cooldown has ended, and Cadet ${entry.name} is now eligible to attempt their CTO Exam.`
+        });
         entry.lastCtoPingAt = now.toISOString();
         entry.nextCtoPingAt = new Date(now.getTime() + PING_COOLDOWN_MS).toISOString();
         changed = true;

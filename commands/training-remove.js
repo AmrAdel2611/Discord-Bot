@@ -64,7 +64,7 @@ module.exports = {
         }
 
         resetTrainingProgress(entry);
-        for (const field of ['ctoDueAt', 'lastCtoPingAt', 'nextCtoPingAt']) {
+        for (const field of ['ctoEligibleAt', 'ctoDueAt', 'lastCtoPingAt', 'nextCtoPingAt']) {
             delete entry[field];
         }
         writeState(state);

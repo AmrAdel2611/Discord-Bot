@@ -14,6 +14,56 @@ function isRecord(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+/**
+ * Looks up a player's ID from the IMRP faction members API by name.
+ */
+async function lookupPlayerIdByName(name) {
+    const token = process.env.IMRP_ACCESS_TOKEN;
+    if (!token || !name) return null;
+
+    const target = name.trim().toLowerCase().replace(/\s+/g, '_');
+
+    try {
+        const response = await fetch('https://api.sa-mp.im/v2/faction/members', {
+            method: 'GET',
+            headers: {
+                Authorization: `Bearer ${token}`,
+                Accept: 'application/json'
+            }
+        });
+        if (!response.ok) return null;
+
+        const rawJson = await response.json();
+        let foundId = null;
+
+        function search(obj) {
+            if (!obj || typeof obj !== 'object' || foundId !== null) return;
+
+            if (typeof obj.name === 'string') {
+                const normalized = obj.name.trim().toLowerCase().replace(/\s+/g, '_');
+                if (normalized === target) {
+                    const id = obj.id ?? obj.player_id ?? obj.playerId ?? obj.user_id ?? null;
+                    if (id !== null && id !== undefined) {
+                        foundId = String(id);
+                        return;
+                    }
+                }
+            }
+
+            const values = Array.isArray(obj) ? obj : Object.values(obj);
+            for (const val of values) {
+                if (val && typeof val === 'object') search(val);
+            }
+        }
+
+        search(rawJson);
+        return foundId;
+    } catch (err) {
+        console.error(`[cadetRecords] Failed to fetch playerId for ${name}:`, err.message);
+        return null;
+    }
+}
+
 function normalizeTrainingEntry(entry) {
     let changed = false;
     const legacyTrainingCompleted = entry.trainingCompleted === true;
@@ -27,10 +77,22 @@ function normalizeTrainingEntry(entry) {
         const existing = isRecord(entry.trainingPhases[key])
             ? entry.trainingPhases[key]
             : {};
+        const instructorNames = [...new Set([
+            ...(Array.isArray(existing.instructorNames) ? existing.instructorNames : []),
+            ...(typeof existing.instructorName === 'string' && existing.instructorName
+                ? [existing.instructorName]
+                : [])
+        ].filter(name => typeof name === 'string' && name))];
         const normalized = {
             completed: legacyTrainingCompleted || existing.completed === true,
             completedAt: typeof existing.completedAt === 'string' ? existing.completedAt : null,
-            instructorId: typeof existing.instructorId === 'string' ? existing.instructorId : null,
+            instructorId: typeof existing.instructorId === 'string'
+                ? existing.instructorId
+                : null,
+            instructorName: typeof existing.instructorName === 'string'
+                ? existing.instructorName
+                : instructorNames[0] || null,
+            instructorNames,
             notes: typeof existing.notes === 'string' ? existing.notes : ''
         };
         if (JSON.stringify(existing) !== JSON.stringify(normalized)) {
@@ -50,12 +112,33 @@ function normalizeTrainingEntry(entry) {
             entry.trainings = 'Done';
             changed = true;
         }
+        const existingEligibleAt = new Date(entry.ctoEligibleAt || '');
+        if (Number.isNaN(existingEligibleAt.getTime())) {
+            const legacyDueAt = new Date(entry.ctoDueAt || '');
+            const latestPhaseCompletion = TRAINING_PHASES.map(phase =>
+                entry.trainingPhases[String(phase)].completedAt
+            ).filter(value => value && !Number.isNaN(new Date(value).getTime()))
+                .sort()
+                .slice(-1)[0];
+            const phaseCompletionAt = latestPhaseCompletion ? new Date(latestPhaseCompletion) : null;
+            const eligibilityTime = !Number.isNaN(legacyDueAt.getTime())
+                ? legacyDueAt.getTime()
+                : phaseCompletionAt
+                    ? phaseCompletionAt.getTime() + 12 * 60 * 60 * 1000
+                    : 0;
+            entry.ctoEligibleAt = new Date(eligibilityTime).toISOString();
+            changed = true;
+        }
+        if (entry.ctoDueAt !== entry.ctoEligibleAt) {
+            entry.ctoDueAt = entry.ctoEligibleAt;
+            changed = true;
+        }
     } else {
         if (typeof entry.trainings === 'string' && entry.trainings.trim().toLowerCase() === 'done') {
             entry.trainings = 'TBD';
             changed = true;
         }
-        for (const field of ['ctoDueAt', 'lastCtoPingAt', 'nextCtoPingAt']) {
+        for (const field of ['ctoEligibleAt', 'ctoDueAt', 'lastCtoPingAt', 'nextCtoPingAt']) {
             if (Object.prototype.hasOwnProperty.call(entry, field)) {
                 delete entry[field];
                 changed = true;
@@ -81,29 +164,40 @@ function getNextTrainingPhase(entry) {
     return TRAINING_PHASES.find(phase => !phases[String(phase)].completed) || null;
 }
 
+function getRemainingTrainingPhases(entry) {
+    const phases = getTrainingPhases(entry);
+    return TRAINING_PHASES.filter(phase => !phases[String(phase)].completed);
+}
+
 function isAllPhasesCompleted(entry) {
     if (entry?.trainingCompleted === true) return true;
     const phases = isRecord(entry?.trainingPhases) ? entry.trainingPhases : {};
     return TRAINING_PHASES.every(phase => phases[String(phase)]?.completed === true);
 }
 
-function completeTrainingPhase(entry, phase, { completedAt = new Date(), instructorId, notes = '' } = {}) {
+function completeTrainingPhase(entry, phase, {
+    completedAt = new Date(),
+    instructorNames,
+    notes = ''
+} = {}) {
     if (!Number.isInteger(phase) || !TRAINING_PHASES.includes(phase)) {
         throw new RangeError('Training phase must be an integer from 1 through 4.');
     }
 
     normalizeTrainingEntry(entry);
-    const nextPhase = getNextTrainingPhase(entry);
-    if (nextPhase !== phase) {
-        throw new Error(nextPhase
-            ? `Phase ${nextPhase} must be completed before Phase ${phase}.`
-            : 'All four field training phases are already complete.');
+    if (entry.trainingPhases[String(phase)].completed) {
+        throw new Error(`Phase ${phase} is already complete.`);
     }
 
+    const creditedInstructorNames = [...new Set(
+        (Array.isArray(instructorNames) ? instructorNames : [])
+            .filter(name => typeof name === 'string' && name)
+    )];
     entry.trainingPhases[String(phase)] = {
         completed: true,
         completedAt: completedAt.toISOString(),
-        instructorId: typeof instructorId === 'string' ? instructorId : null,
+        instructorName: creditedInstructorNames[0] || null,
+        instructorNames: creditedInstructorNames,
         notes: typeof notes === 'string' ? notes : ''
     };
 
@@ -111,11 +205,13 @@ function completeTrainingPhase(entry, phase, { completedAt = new Date(), instruc
     entry.trainingCompleted = allPhasesCompleted;
     if (allPhasesCompleted) {
         entry.trainings = 'Done';
-        entry.ctoDueAt = new Date(completedAt.getTime() + 12 * 60 * 60 * 1000).toISOString();
+        entry.ctoEligibleAt = new Date(completedAt.getTime() + 12 * 60 * 60 * 1000).toISOString();
+        entry.ctoDueAt = entry.ctoEligibleAt;
         entry.lastCtoPingAt = null;
         entry.nextCtoPingAt = null;
     } else {
         entry.trainings = 'TBD';
+        delete entry.ctoEligibleAt;
         delete entry.ctoDueAt;
         delete entry.lastCtoPingAt;
         delete entry.nextCtoPingAt;
@@ -125,7 +221,7 @@ function completeTrainingPhase(entry, phase, { completedAt = new Date(), instruc
 function resetTrainingProgress(entry) {
     entry.trainingPhases = Object.fromEntries(TRAINING_PHASES.map(phase => [
         String(phase),
-        { completed: false, completedAt: null, instructorId: null, notes: '' }
+        { completed: false, completedAt: null, instructorName: null, instructorNames: [], notes: '' }
     ]));
     entry.trainingCompleted = false;
     entry.trainings = 'TBD';
@@ -177,7 +273,7 @@ function readState() {
             }
 
             if (hasPassedCto(entry)) {
-                for (const field of ['ctoDueAt', 'lastCtoPingAt', 'nextCtoPingAt']) {
+                for (const field of ['ctoEligibleAt', 'ctoDueAt', 'lastCtoPingAt', 'nextCtoPingAt']) {
                     if (Object.prototype.hasOwnProperty.call(entry, field)) {
                         delete entry[field];
                         changed = true;
@@ -235,7 +331,7 @@ function parseInviteLog(message) {
 function buildInvitePost(invite) {
     const completedPhases = getCompletedTrainingPhaseCount(invite);
     const trainingStatus = completedPhases === 4
-        ? '4/4 Phases Complete (CTO Eligible)'
+        ? '4/4 Phases Complete (CTO Cooldown)'
         : `${completedPhases}/4 Phases Complete`;
     const lines = [
         `Date of Invite: ${invite.date}`,
@@ -247,10 +343,12 @@ function buildInvitePost(invite) {
         `CTO Exam: ${invite.ctoExam || 'TBD'}`
     ];
 
-    if (invite.ctoDueAt) {
-        const dueDate = new Date(invite.ctoDueAt);
-        if (!Number.isNaN(dueDate.getTime())) {
-            lines.push(`CTO Due: ${dueDate.getTime() <= Date.now() ? 'True' : 'False'}`);
+    const ctoEligibleAt = invite.ctoEligibleAt || invite.ctoDueAt;
+    if (ctoEligibleAt) {
+        const eligibleDate = new Date(ctoEligibleAt);
+        if (!Number.isNaN(eligibleDate.getTime())) {
+            const eligibleUnix = Math.floor(eligibleDate.getTime() / 1000);
+            lines.push(`CTO Eligible At: <t:${eligibleUnix}:F> (<t:${eligibleUnix}:R>)`);
         }
     }
 
@@ -260,8 +358,8 @@ function buildInvitePost(invite) {
             const nextUnix = Math.floor(nextPing.getTime() / 1000);
             lines.push(`Next CTO Notification: <t:${nextUnix}:F> (<t:${nextUnix}:R>)`);
         }
-    } else if (invite.ctoDueAt) {
-        lines.push('Next CTO Notification: When due and the cadet is online');
+    } else if (ctoEligibleAt) {
+        lines.push('Next CTO Notification: When eligible and the cadet is online');
     }
 
     return lines.join('\n');
@@ -339,6 +437,12 @@ async function processInviteMessage(message, client) {
         return false;
     }
 
+    // Lookup and store playerId if available from the API
+    const playerId = await lookupPlayerIdByName(invite.name);
+    if (playerId) {
+        invite.playerId = playerId;
+    }
+
     await postInvite(client, message.guildId, invite);
     state.processed[invite.messageId] = invite;
     writeState(state);
@@ -386,6 +490,11 @@ async function refreshInviteLogs(interaction) {
             continue;
         }
 
+        const playerId = await lookupPlayerIdByName(invite.name);
+        if (playerId) {
+            invite.playerId = playerId;
+        }
+
         await postInvite(interaction.client, interaction.guildId, invite);
         state.processed[invite.messageId] = invite;
         recordInvite(invite);
@@ -406,12 +515,14 @@ module.exports = {
     ensureThreadActive,
     findCadetEntry,
     getCompletedTrainingPhaseCount,
+    getRemainingTrainingPhases,
     getNextTrainingPhase,
     getTrainingPhases,
     hasPassedCto,
     isAllPhasesCompleted,
     isCadetClosed,
     isPassedAndClosed,
+    lookupPlayerIdByName,
     normalizeTrainingEntry,
     parseInviteLog,
     postInvite,

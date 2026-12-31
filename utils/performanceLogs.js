@@ -180,24 +180,27 @@ function recordInvite(entry) {
     });
 }
 
-function recordCto(entry, instructor, result) {
-    if (!entry?.messageId || !instructor?.trim() || !result) {
+function recordCto(entry, instructors, result) {
+    const names = [...new Set((Array.isArray(instructors) ? instructors : [instructors])
+        .filter(name => typeof name === 'string' && name.trim()))];
+    if (!entry?.messageId || names.length === 0 || !result) {
         return;
     }
 
     const state = readPerformanceState();
-    const resolvedInstructor = resolveInstructorName(instructor, state);
-    if (!resolvedInstructor) {
-        return;
-    }
+    const recordedAt = Date.now();
+    names.forEach((name, index) => {
+        const resolvedInstructor = resolveInstructorName(name, state);
+        if (!resolvedInstructor) return;
 
-    recordEvent({
-        id: `cto:${entry.messageId}:${Date.now()}`,
-        type: 'cto',
-        instructor: resolvedInstructor,
-        cadet: entry.name,
-        result,
-        date: new Date().toISOString().slice(0, 10)
+        recordEvent({
+            id: `cto:${entry.messageId}:${recordedAt}:${index}`,
+            type: 'cto',
+            instructor: resolvedInstructor,
+            cadet: entry.name,
+            result,
+            date: new Date().toISOString().slice(0, 10)
+        });
     });
 }
 
@@ -273,6 +276,7 @@ module.exports = {
     readPerformanceState,
     recordCto,
     recordInvite,
+    resolveInstructorName,
     removeInstructor,
     syncInviteRecords,
     syncInviteRecordsFromDatabase

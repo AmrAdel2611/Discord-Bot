@@ -3,7 +3,7 @@ require('dotenv').config();
 const fs = require('fs');
 const { scheduleDailyBlacklistSync } = require('./utils/blacklistApi');
 const { scheduleCtoMonitoring } = require('./utils/ctoMonitor');
-
+const { handleDetectorButton, handleDetectorPlayerIdInteraction } = require('./utils/detectorSys');
 
 const client = new Client({
     intents: [
@@ -39,6 +39,17 @@ process.on('SIGINT', async () => {
 
 // Slash command interaction handler
 client.on('interactionCreate', async interaction => {
+    try {
+        if (await handleDetectorButton(interaction)) return;
+        if (await handleDetectorPlayerIdInteraction(interaction)) return;
+    } catch (error) {
+        console.error('❌ Detector interaction error:', error);
+        if (!interaction.replied && !interaction.deferred) {
+            await interaction.reply({ content: 'An error occurred handling that button.', ephemeral: true });
+        }
+        return;
+    }
+
     if (interaction.isButton()) {
         const commandName = interaction.customId.split(':')[0];
         const command = client.commands.get(commandName);
@@ -64,8 +75,7 @@ client.on('interactionCreate', async interaction => {
         }
         return;
     }
-
-
+    
     if (!interaction.isCommand()) return;
 
     if (!interaction.inGuild()) {

@@ -6,7 +6,9 @@ const {
     ensureThreadActive,
     findCadetEntry,
     getCompletedTrainingPhaseCount,
-    getNextTrainingPhase,
+    getRemainingTrainingPhases,
+    getTrainingPhases,
+    isAllPhasesCompleted,
     isCadetClosed,
     readState,
     writeState
@@ -51,19 +53,23 @@ const PHASE_META = {
 };
 
 function buildTrainingPhaseAnsi({
-    phase,
+    phasesLogged,
     cadetName,
-    instructorTag,
+    instructorNames,
     completedAtStr,
-    ctoDueStr,
-    notes
+    ctoEligibleAtStr,
+    notes,
+    trainingPhases,
+    completedCount,
+    remainingPhases,
+    allPhasesCompleted
 }) {
     const status = completed => completed
         ? `${ESC}[1;32mPASS${ESC}[0m`
         : `${ESC}[1;31mTO BE DONE${ESC}[0m`;
     const lines = [
         `${ESC}[1;34mCadet Name:${ESC}[0m ${cadetName}`,
-        `${ESC}[1;34mEvaluating Instructor(s):${ESC}[0m Training Officer - ${instructorTag}`,
+        `${ESC}[1;34mEvaluating Instructor(s):${ESC}[0m Training Officer - ${instructorNames.join(', ')}`,
         `${ESC}[1;34mDate:${ESC}[0m ${completedAtStr}`,
         '',
         `${ESC}[1;34mPractical Assessment Checklist:${ESC}[0m`,
@@ -72,43 +78,47 @@ function buildTrainingPhaseAnsi({
     for (let currentPhase = 1; currentPhase <= 4; currentPhase += 1) {
         const info = PHASE_META[currentPhase];
         lines.push(
-            `-> ${info.code} - ${info.title} (${info.duration}): ${status(currentPhase <= phase)}`,
+            `-> ${info.code} - ${info.title} (${info.duration}): ${status(trainingPhases[String(currentPhase)]?.completed === true)}`,
             `   ${info.covered}`
         );
     }
 
+    const scorecardStatus = allPhasesCompleted
+        ? `${ESC}[1;32mPASSED${ESC}[0m`
+        : status(false);
     lines.push(
-        `-> 2.1.5 - Instructor Evaluation Scorecard: ${status(phase === 4)}`,
+        `-> 2.1.5 - Instructor Evaluation Scorecard: ${scorecardStatus}`,
         '',
         `${ESC}[1;34mInstructor Notes:${ESC}[0m ${notes || 'None'}`,
-        `${ESC}[1;34mFinal Result:${ESC}[0m ${status(phase === 4)}`
+        `${ESC}[1;34mFinal Result:${ESC}[0m ${status(allPhasesCompleted)}`
     );
 
-    if (phase === 4) {
+    if (allPhasesCompleted) {
         lines.push(
-            `${ESC}[1;34mCTO Exam Window:${ESC}[0m ${ESC}[1;32mACTIVATED - Within 12 Hours${ESC}[0m`,
-            `${ESC}[1;34mAction Required:${ESC}[0m Contact an available SAPA Instructor / CTO Proctor.`
+            `${ESC}[1;34mTraining Progress:${ESC}[0m ${phasesLogged.map(phase => `Phase ${phase}`).join(', ')} completed - 4 / 4 Phases Complete`,
+            `${ESC}[1;34mField Training Status:${ESC}[0m ${ESC}[1;32mField Training Cleared${ESC}[0m`,
+            `${ESC}[1;34mCTO Cooldown:${ESC}[0m ${ESC}[1;33m12-hour post-training cooldown is now active${ESC}[0m`,
+            `${ESC}[1;34mEligible at:${ESC}[0m ${ctoEligibleAtStr}`
         );
     } else {
         lines.push(
-            `${ESC}[1;34mCTO Exam Window:${ESC}[0m ${ESC}[1;31mLOCKED - Complete all 4 phases to unlock${ESC}[0m`
+            `${ESC}[1;34mTraining Progress:${ESC}[0m ${phasesLogged.map(phase => `Phase ${phase}`).join(', ')} completed - ${completedCount} / 4 Phases Complete`,
+            `${ESC}[1;34mRemaining Phases:${ESC}[0m ${remainingPhases.map(remaining => `Phase ${remaining}`).join(', ')}`,
+            `${ESC}[1;34mCTO Exam Window:${ESC}[0m ${ESC}[1;31mLOCKED - Complete all 4 phases and the cooldown${ESC}[0m`
         );
     }
 
-    const ansiNotice = `\`\`\`ansi\n${lines.join('\n')}\n\`\`\``;
-    return phase === 4 && ctoDueStr
-        ? `${ansiNotice}\nExam Deadline: ${ctoDueStr}`
-        : ansiNotice;
+    return `\`\`\`ansi\n${lines.join('\n')}\n\`\`\``;
 }
 
 function formatCompletionDate(date) {
-    return `${String(date.getUTCDate()).padStart(2, '0')}/${String(date.getUTCMonth() + 1).padStart(2, '0')}/${date.getUTCFullYear()}`;
+    return `${String(date.getUTCDate()).padStart(2, '0')}.${String(date.getUTCMonth() + 1).padStart(2, '0')}.${date.getUTCFullYear()} ${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')} UTC`;
 }
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('training')
-        .setDescription('Log one or more sequential field training phases in the cadet thread')
+        .setDescription('Log one or more field training phases in any order in the cadet thread')
         .addStringOption(opt => opt
             .setName('cadet_name')
             .setDescription('Exact name of the cadet')
@@ -123,7 +133,7 @@ module.exports = {
             .setRequired(true))
         .addStringOption(opt => opt
             .setName('phase')
-            .setDescription('First incomplete phase: P1 10m, P2 15m, P3 15m, P4 20m')
+            .setDescription('Phase to log; phases can be completed in any order')
             .setRequired(true)
             .addChoices(
                 { name: 'Phase 1 - Garage Setup & Radio Discipline (10 min)', value: '1' },
@@ -133,7 +143,7 @@ module.exports = {
             ))
         .addStringOption(opt => opt
             .setName('through_phase')
-            .setDescription('Optional final phase; completes the range and posts one scorecard notice')
+            .setDescription('Optional last phase in the numeric range to log')
             .setRequired(false)
             .addChoices(
                 { name: 'Phase 1', value: '1' },
@@ -141,6 +151,16 @@ module.exports = {
                 { name: 'Phase 3', value: '3' },
                 { name: 'Phase 4', value: '4' }
             ))
+        .addStringOption(opt => opt
+            .setName('co_instructor')
+            .setDescription('Optional second instructor')
+            .setAutocomplete(true)
+            .setRequired(false))
+        .addStringOption(opt => opt
+            .setName('co_instructor2')
+            .setDescription('Optional third instructor')
+            .setAutocomplete(true)
+            .setRequired(false))
         .addStringOption(opt => opt
             .setName('notes')
             .setDescription('Optional instructor notes for each phase logged')
@@ -173,12 +193,24 @@ module.exports = {
         const toName = interaction.options.getString('to_name').trim();
         const phase = Number(interaction.options.getString('phase'));
         const throughPhase = Number(interaction.options.getString('through_phase') || phase);
+        const coInstructorName = interaction.options.getString('co_instructor')?.trim();
+        const coInstructor2Name = interaction.options.getString('co_instructor2')?.trim();
+        const primaryInstructor = getInstructor(toName);
+        const coInstructor = coInstructorName ? getInstructor(coInstructorName) : null;
+        const coInstructor2 = coInstructor2Name ? getInstructor(coInstructor2Name) : null;
+        const instructorNames = [...new Set([primaryInstructor, coInstructor, coInstructor2].filter(Boolean))];
         const notes = [
             interaction.options.getString('notes')?.trim(),
             interaction.options.getString('custom_trainings')?.trim()
         ].filter(Boolean).join('\n');
-        if (!getInstructor(toName)) {
+        if (!primaryInstructor) {
             return interaction.editReply(`**${toName}** is not on the instructor roster. Use \`/instructor add\` first.`);
+        }
+        if (coInstructorName && !coInstructor) {
+            return interaction.editReply(`**${coInstructorName}** is not on the instructor roster. Use \`/instructor add\` first.`);
+        }
+        if (coInstructor2Name && !coInstructor2) {
+            return interaction.editReply(`**${coInstructor2Name}** is not on the instructor roster. Use \`/instructor add\` first.`);
         }
 
         const state = readState();
@@ -192,57 +224,61 @@ module.exports = {
             return interaction.editReply('The final phase must be the same as or later than the first phase.');
         }
 
-        const nextPhase = getNextTrainingPhase(entry);
-        if (nextPhase === null) {
-            return interaction.editReply(`All four field training phases are already complete for **${entry.name}**.`);
-        }
-        if (phase !== nextPhase) {
-            return interaction.editReply(
-                phase < nextPhase
-                    ? `Phase ${phase} is already complete. The next phase to log is Phase ${nextPhase}.`
-                    : `Phase ${nextPhase} must be completed before Phase ${phase}.`
-            );
-        }
-
         try {
             const thread = await interaction.client.channels.fetch(entry.threadId);
             await ensureThreadActive(thread);
             entry.guildId = interaction.guildId;
+            const loggedPhases = [];
             let completedAt;
             for (let currentPhase = phase; currentPhase <= throughPhase; currentPhase += 1) {
+                if (getTrainingPhases(entry)[String(currentPhase)].completed) {
+                    continue;
+                }
+
                 completedAt = new Date();
                 completeTrainingPhase(entry, currentPhase, {
                     completedAt,
-                    instructorId: interaction.user.id,
+                    instructorNames,
                     notes
                 });
+                loggedPhases.push(currentPhase);
             }
 
-            const notice = buildTrainingPhaseAnsi({
-                phase: throughPhase,
-                cadetName: entry.name,
-                instructorTag: toName,
-                completedAtStr: formatCompletionDate(completedAt),
-                ctoDueStr: throughPhase === 4
-                    ? `<t:${Math.floor(new Date(entry.ctoDueAt).getTime() / 1000)}:F>`
-                    : '',
-                notes
+            if (loggedPhases.length === 0) {
+                return interaction.editReply(`All selected training phases are already complete for **${entry.name}**.`);
+            }
+
+            const allPhasesCompleted = isAllPhasesCompleted(entry);
+            const eligibleAt = allPhasesCompleted ? new Date(entry.ctoEligibleAt) : null;
+            await thread.send({
+                content: buildTrainingPhaseAnsi({
+                    phasesLogged: loggedPhases,
+                    cadetName: entry.name,
+                    instructorNames,
+                    completedAtStr: formatCompletionDate(completedAt),
+                    ctoEligibleAtStr: eligibleAt ? formatCompletionDate(eligibleAt) : '',
+                    notes,
+                    trainingPhases: getTrainingPhases(entry),
+                    completedCount: getCompletedTrainingPhaseCount(entry),
+                    remainingPhases: getRemainingTrainingPhases(entry),
+                    allPhasesCompleted
+                })
             });
-            await thread.send({ content: notice });
+
             writeState(state);
             const starterMessage = await thread.fetchStarterMessage();
             await starterMessage.edit({ content: buildInvitePost(entry) });
 
             const completedPhases = getCompletedTrainingPhaseCount(entry);
-            if (completedPhases === 4) {
+            if (isAllPhasesCompleted(entry)) {
                 scheduleCtoCheck(interaction.client, entry);
-                const dueUnix = Math.floor(new Date(entry.ctoDueAt).getTime() / 1000);
+                const eligibleUnix = Math.floor(new Date(entry.ctoEligibleAt).getTime() / 1000);
                 return interaction.editReply(
-                    `Successfully logged Phases ${phase}-${throughPhase} for **${entry.name}**. Training: 4/4 Phases Complete (CTO Eligible). CTO is due <t:${dueUnix}:F>.`
+                    `Successfully logged Phase${loggedPhases.length === 1 ? '' : 's'} ${loggedPhases.join(', ')} for **${entry.name}**. Training: 4/4 Phases Complete. The 12-hour CTO cooldown is active; eligible <t:${eligibleUnix}:F> (<t:${eligibleUnix}:R>).`
                 );
             }
             return interaction.editReply(
-                `Successfully logged Phase${phase === throughPhase ? '' : 's'} ${phase}${phase === throughPhase ? '' : `-${throughPhase}`} for **${entry.name}**. Training: ${completedPhases}/4 Phases Complete.`
+                `Successfully logged Phase${loggedPhases.length === 1 ? '' : 's'} ${loggedPhases.join(', ')} for **${entry.name}**. Training: ${completedPhases}/4 Phases Complete.`
             );
         } catch (err) {
             console.error(err);
@@ -257,7 +293,7 @@ module.exports = {
         }
 
         const focusedOption = interaction.options.getFocused(true);
-        if (focusedOption.name === 'to_name') {
+        if (focusedOption.name === 'to_name' || focusedOption.name === 'co_instructor' || focusedOption.name === 'co_instructor2') {
             return interaction.respond(getInstructorChoices(focusedOption.value));
         }
 

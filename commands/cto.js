@@ -18,6 +18,7 @@ const {
     ensureThreadActive,
     findCadetEntry,
     getCompletedTrainingPhaseCount,
+    getRemainingTrainingPhases,
     isAllPhasesCompleted,
     isCadetClosed,
     readState,
@@ -37,6 +38,22 @@ const BADGE_NUMBER_PATTERN = /^(?:SO-)?\d{1,10}$/i;
 
 function formatStatusDate(now = new Date()) {
     return `${String(now.getUTCDate()).padStart(2, '0')}.${String(now.getUTCMonth() + 1).padStart(2, '0')}.${now.getUTCFullYear()}`;
+}
+
+function formatCooldownDuration(milliseconds) {
+    const totalMinutes = Math.max(0, Math.ceil(milliseconds / 60000));
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    return `${hours}h ${minutes}m`;
+}
+
+function getCooldownReply(entry) {
+    const eligibleAt = new Date(entry.ctoEligibleAt || entry.ctoDueAt || 0);
+    if (Number.isNaN(eligibleAt.getTime()) || Date.now() >= eligibleAt.getTime()) {
+        return null;
+    }
+
+    return `The mandatory 12-hour post-training cooldown is still active for **${entry.name}**. Remaining: **${formatCooldownDuration(eligibleAt.getTime() - Date.now())}**. Eligible <t:${Math.floor(eligibleAt.getTime() / 1000)}:R>.`;
 }
 
 function formatServiceNumber(badge, accountType) {
@@ -69,7 +86,7 @@ const ESC = '\u001b';
 
 function buildCtoExamAnsi({
     cadetName,
-    examinerTag,
+    examinerNames,
     dateStr,
     stage1,
     stage2,
@@ -87,7 +104,7 @@ function buildCtoExamAnsi({
         `${ESC}[1;34m==================================================${ESC}[0m`,
         '',
         `${ESC}[0;37m• Cadet Name:${ESC}[0m ${ESC}[1;37m${cadetName}${ESC}[0m`,
-        `${ESC}[0;37m• CTO Examiner:${ESC}[0m ${examinerTag}`,
+        `${ESC}[0;37m• CTO Examiner(s):${ESC}[0m ${examinerNames.join(', ')}`,
         `${ESC}[0;37m• Date:${ESC}[0m ${dateStr}`,
     ];
 
@@ -156,6 +173,7 @@ async function postCtoExam(interaction, {
     state,
     entry,
     toName,
+    examinerNames,
     stage1,
     stage2,
     stage3,
@@ -171,7 +189,7 @@ async function postCtoExam(interaction, {
         const completedAt = new Date();
         const notice = buildCtoExamAnsi({
             cadetName: entry.name,
-            examinerTag: toName,
+            examinerNames,
             dateStr: formatStatusDate(completedAt),
             stage1,
             stage2,
@@ -188,17 +206,19 @@ async function postCtoExam(interaction, {
         entry.ctoStages = { stage1, stage2, stage3 };
         entry.ctoCompletedAt = completedAt.toISOString();
         entry.ctoExaminer = toName;
+        entry.examinerName = examinerNames[0] || null;
+        entry.examinerNames = examinerNames;
         entry.ctoNotes = notes;
         if (allPassed) {
             entry.ctoBadgeNumber = badgeNumber;
         }
-        recordCto(entry, toName, result);
+        recordCto(entry, examinerNames, result);
 
         if (allPassed) {
             entry.closed = true;
             cancelCtoCheck(entry);
             entry.isSO = true;
-            for (const field of ['ctoDueAt', 'lastCtoPingAt', 'nextCtoPingAt']) {
+            for (const field of ['ctoEligibleAt', 'ctoDueAt', 'lastCtoPingAt', 'nextCtoPingAt']) {
                 delete entry[field];
             }
         }
@@ -282,6 +302,11 @@ module.exports = {
                 { name: 'FAIL', value: 'FAIL' }
             ))
         .addStringOption(opt => opt
+            .setName('co_examiner')
+            .setDescription('Optional second examiner')
+            .setAutocomplete(true)
+            .setRequired(false))
+        .addStringOption(opt => opt
             .setName('notes')
             .setDescription('Examiner Notes (optional)')
             .setMaxLength(800)
@@ -305,15 +330,25 @@ module.exports = {
 
         const cadetName = interaction.options.getString('cadet_name').trim().toLowerCase();
         const toName = interaction.options.getString('to_name').trim();
+        const coExaminerName = interaction.options.getString('co_examiner')?.trim();
+        const primaryExaminer = getInstructor(toName);
+        const coExaminer = coExaminerName ? getInstructor(coExaminerName) : null;
+        const examinerNames = [...new Set([primaryExaminer, coExaminer].filter(Boolean))];
         const stage1 = interaction.options.getString('stage1');
         const stage2 = interaction.options.getString('stage2');
         const stage3 = interaction.options.getString('stage3');
         const notes = interaction.options.getString('notes')?.trim() || '';
         const allPassed = stage1 === 'PASS' && stage2 === 'PASS' && stage3 === 'PASS';
 
-        if (!getInstructor(toName)) {
+        if (!primaryExaminer) {
             return interaction.reply({
                 content: `**${toName}** is not on the instructor roster. Use \`/instructor add\` first.`,
+                ephemeral: true
+            });
+        }
+        if (coExaminerName && !coExaminer) {
+            return interaction.reply({
+                content: `**${coExaminerName}** is not on the instructor roster. Use \`/instructor add\` first.`,
                 ephemeral: true
             });
         }
@@ -328,15 +363,25 @@ module.exports = {
             });
         }
 
-        if (getCtoTrainingRequired(interaction.guildId) && !isAllPhasesCompleted(entry)) {
+        const strictRequirements = getCtoTrainingRequired(interaction.guildId);
+        if (strictRequirements && !isAllPhasesCompleted(entry)) {
             const completedPhases = getCompletedTrainingPhaseCount(entry);
+            const remainingPhases = getRemainingTrainingPhases(entry)
+                .map(phase => `Phase ${phase}`).join(', ');
             return interaction.reply({
-                content: `This server requires field training before a CTO exam. **${entry.name}** has completed ${completedPhases}/4 phases.`,
+                content: `**${entry.name}** cannot attempt the CTO exam yet. Training progress: ${completedPhases}/4 phases complete. Remaining: ${remainingPhases || 'all four phases'}.`,
                 ephemeral: true
             });
         }
 
-        const exam = { toName, stage1, stage2, stage3, notes };
+        if (strictRequirements) {
+            const cooldownReply = getCooldownReply(entry);
+            if (cooldownReply) {
+                return interaction.reply({ content: cooldownReply, ephemeral: true });
+            }
+        }
+
+        const exam = { toName: primaryExaminer, examinerNames, stage1, stage2, stage3, notes };
         if (allPassed) {
             const entryId = Object.entries(state.processed)
                 .find(([, record]) => record === entry)?.[0];
@@ -409,7 +454,11 @@ module.exports = {
             });
         }
 
-        if (!getInstructor(pending.toName)) {
+        const primaryExaminer = getInstructor(pending.toName);
+        const examinerNames = [...new Set((pending.examinerNames || [pending.toName])
+            .map(name => getInstructor(name))
+            .filter(Boolean))];
+        if (!primaryExaminer || examinerNames.length === 0) {
             return interaction.reply({
                 content: `**${pending.toName}** is no longer on the instructor roster.`,
                 ephemeral: true
@@ -425,19 +474,29 @@ module.exports = {
             });
         }
 
-        if (getCtoTrainingRequired(interaction.guildId) && !isAllPhasesCompleted(entry)) {
+        const strictRequirements = getCtoTrainingRequired(interaction.guildId);
+        if (strictRequirements && !isAllPhasesCompleted(entry)) {
             const completedPhases = getCompletedTrainingPhaseCount(entry);
+            const remainingPhases = getRemainingTrainingPhases(entry)
+                .map(phase => `Phase ${phase}`).join(', ');
             return interaction.reply({
-                content: `This server requires field training before a CTO exam. **${entry.name}** has completed ${completedPhases}/4 phases.`,
+                content: `**${entry.name}** cannot attempt the CTO exam yet. Training progress: ${completedPhases}/4 phases complete. Remaining: ${remainingPhases || 'all four phases'}.`,
                 ephemeral: true
             });
+        }
+        if (strictRequirements) {
+            const cooldownReply = getCooldownReply(entry);
+            if (cooldownReply) {
+                return interaction.reply({ content: cooldownReply, ephemeral: true });
+            }
         }
 
         await interaction.deferReply({ ephemeral: true });
         return postCtoExam(interaction, {
             state,
             entry,
-            toName: pending.toName,
+            toName: primaryExaminer,
+            examinerNames,
             stage1: pending.stage1,
             stage2: pending.stage2,
             stage3: pending.stage3,
@@ -453,7 +512,7 @@ module.exports = {
         }
 
         const focusedValue = interaction.options.getFocused().toLowerCase();
-        if (interaction.options.getFocused(true).name === 'to_name') {
+        if (['to_name', 'co_examiner'].includes(interaction.options.getFocused(true).name)) {
             return interaction.respond(getInstructorChoices(focusedValue));
         }
 

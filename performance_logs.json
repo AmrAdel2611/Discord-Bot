@@ -295,6 +295,30 @@
       "result": "Passed",
       "date": "2026-12-15",
       "recordedAt": "2026-12-15T00:39:08.376Z"
+    },
+    {
+      "id": "invite:1582814511134408785",
+      "type": "invite",
+      "instructor": "Lorenzo_Whittaker",
+      "cadet": "Niko_Gotti",
+      "date": "01.10.2026",
+      "recordedAt": "2026-12-16T17:39:49.123Z"
+    },
+    {
+      "id": "invite:1584558728349483112",
+      "type": "invite",
+      "instructor": "Ganza_Marino",
+      "cadet": "Massimo_Pearce",
+      "date": "18.12.2026",
+      "recordedAt": "2026-12-21T13:10:50.008Z"
+    },
+    {
+      "id": "invite:1584569698442412096",
+      "type": "invite",
+      "instructor": "Ganza_Marino",
+      "cadet": "Massimo_Pearce",
+      "date": "18.12.2026",
+      "recordedAt": "2026-12-21T13:54:24.901Z"
     }
   ],
   "aliases": {

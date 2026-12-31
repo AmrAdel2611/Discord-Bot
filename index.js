@@ -3,6 +3,7 @@ require('dotenv').config();
 const fs = require('fs');
 const { scheduleDailyBlacklistSync } = require('./utils/blacklistApi');
 const { scheduleCtoMonitoring } = require('./utils/ctoMonitor');
+const { handleDetectorButton, handleDetectorPlayerIdInteraction } = require('./utils/detectorSys');
 
 const client = new Client({
     intents: [
@@ -38,6 +39,17 @@ process.on('SIGINT', async () => {
 
 // Slash command interaction handler
 client.on('interactionCreate', async interaction => {
+    try {
+        if (await handleDetectorButton(interaction)) return;
+        if (await handleDetectorPlayerIdInteraction(interaction)) return;
+    } catch (error) {
+        console.error('❌ Detector interaction error:', error);
+        if (!interaction.replied && !interaction.deferred) {
+            await interaction.reply({ content: 'An error occurred handling that button.', ephemeral: true });
+        }
+        return;
+    }
+
     if (interaction.isButton()) {
         const commandName = interaction.customId.split(':')[0];
         const command = client.commands.get(commandName);
@@ -57,22 +69,13 @@ client.on('interactionCreate', async interaction => {
     }
 
     if (interaction.isAutocomplete()) {
-        const focusedOption = interaction.options.getFocused(true);
-        if (interaction.commandName === 'faction') {
-            const subcommand = interaction.options.getSubcommand(false);
-            if (subcommand === 'edit' && focusedOption.name === 'countrycode') {
-                return autoCompleteCountry(interaction);
-            }
-        }
-
         const command = client.commands.get(interaction.commandName);
         if (command && command.autocomplete) {
             await command.autocomplete(interaction);
         }
         return;
     }
-
-
+    
     if (!interaction.isCommand()) return;
 
     if (!interaction.inGuild()) {
